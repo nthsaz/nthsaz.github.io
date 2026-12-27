@@ -14,6 +14,7 @@ import { bellScreen } from './menu/bell';
 import { controlsScreen } from './menu/controls';
 import { creditsScreen } from './menu/credits';
 import type { Ctx, LiveScreen } from './menu/ctx';
+import { downloadScreen } from './menu/download';
 import { deathScreen, victoryScreen } from './menu/ending';
 import { equipmentScreen } from './menu/equipment';
 import { logo } from './menu/logo';
@@ -22,6 +23,7 @@ import { optionsScreen } from './menu/options';
 import { pauseScreen } from './menu/pause';
 import { titleScreen } from './menu/title';
 import { backStep, inPhoneApp, wantsWorker } from './native';
+import { Pace } from './pace';
 import { type Settings, SettingsStore } from './settings';
 import { openStore } from './storage';
 
@@ -40,7 +42,7 @@ export class App implements Ctx {
   private store = openStore(); private root = document.documentElement;
   private surface = document.getElementById('surface')!; private canvas!: HTMLCanvasElement;
   private hud: Hud; private touch: TouchControls; private hints: Hints; private audio = new GameAudio();
-  private camera = new CameraController(); private loop = new FixedLoop();
+  private camera = new CameraController(); private loop = new FixedLoop(); private pace = new Pace(); /** seconds the last frame took to compute */ private spent = 0;
   private scene: 'title' | 'play' = 'title';
   /** The bell, the fall and the ending: menus under which the world keeps moving. */
   private overlay: Screen | null = null;
@@ -115,7 +117,7 @@ export class App implements Ctx {
     }
     this.quality = this.settings.value.quality;
     this.renderer.setReducedMotion(this.settings.value.reducedMotion);
-    this.renderer.setTitleMode(this.scene === 'title');
+    this.renderer.setTitleMode(this.scene === 'title'); this.renderer.setScale(this.pace.scale);
     this.resize();
     return true;
   }
@@ -156,7 +158,12 @@ export class App implements Ctx {
     this.root.classList.toggle('calm', v.reducedMotion); this.root.classList.toggle('big-text', v.textScale > 1.25);
     this.fitTouch();
     this.audio.setVolume(v.volume);
-    if (this.renderer) { if (v.quality !== this.quality) { this.quality = v.quality; this.renderer.setQuality(v.quality); } this.renderer.setReducedMotion(v.reducedMotion); this.dirty = 3; }
+    if (this.renderer) {
+      const other = v.quality !== this.quality;
+      if (other) { this.quality = v.quality; this.renderer.setQuality(v.quality); }
+      if (other || !v.autoQuality) { this.pace.reset(); this.renderer.setScale(1); }
+      this.renderer.setReducedMotion(v.reducedMotion); this.dirty = 3;
+    }
     if (this.menus) this.refreshGlyphs();
   }
   private device(d: Device) {
@@ -182,6 +189,8 @@ export class App implements Ctx {
     },
   } : null;
 
+  /** In a tab of the site itself: neither an app, nor installed from the browser, nor inside another page. */
+  private onSite = wantsWorker(location, window.top !== window.self, !!window.desktop) && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches && !(navigator as { standalone?: boolean }).standalone;
   /** Only the desktop app has a window to close. */
   private leave = window.desktop ? () => { this.save(false); window.desktop!.quit(); } : null;
   /** The back button of the phone itself: does what Esc or B would do, without pretending to be a keyboard. */
@@ -235,7 +244,7 @@ export class App implements Ctx {
     this.menus.push(titleScreen(this, found.saved ? this.game.state : null, found.warning, {
       resume: () => this.play(this.game), fresh: () => this.play(this.parts.createGame(undefined, seed())),
       controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), credits: () => this.menus.push(creditsScreen(this)),
-      fullscreen: fs && (() => fs.set(!fs.get())), leave: this.leave,
+      fullscreen: fs && (() => fs.set(!fs.get())), download: this.onSite ? () => this.menus.push(downloadScreen(this)) : null, leave: this.leave,
     }));
     document.getElementById('boot')?.remove();
   }
@@ -252,7 +261,15 @@ export class App implements Ctx {
     this.menus.host.classList.toggle('open', open); this.root.classList.toggle('in-menu', open);
     this.input.setMode(open ? 'menu' : 'play');
     this.showTouch(); this.audio.duck(open && this.scene === 'play' && !this.overlay); this.dirty = 3;
+    if (open && this.scene === 'play') setTimeout(() => this.lighten(), 80); // once the menu is on screen
     if (!open && this.scene === 'play') { this.overlay = null; this.last = performance.now(); if (this.input.device === 'keys') this.input.lockPointer(); }
+  }
+  /** Slow even with a smaller image. Building a lighter city takes a moment, so it waits for one when nobody is fighting. */
+  private lighten() {
+    const v = this.settings.value;
+    if (!this.pace.stuck || !v.autoQuality || v.quality === 'baixa' || !this.renderer || this.fatalEl) return;
+    this.settings.set({ quality: v.quality === 'alta' ? 'media' : 'baixa' });
+    this.toast('A imagem ficou mais leve, para o jogo correr liso. Dá para mudar em Opções.', 6);
   }
   /** Equipment or pause, from any device, and only when the player is free to stop. */
   private open(what: 'equipment' | 'pause') {
@@ -313,7 +330,7 @@ export class App implements Ctx {
   private get running() { return this.scene === 'play' && !this.fatalEl && !document.hidden && (!this.menus.open || this.overlay !== null); }
   private frame = (now: number) => {
     requestAnimationFrame(this.frame);
-    const dt = Math.min(.25, Math.max(0, (now - this.last) / 1000));
+    const real = (now - this.last) / 1000, dt = Math.min(.25, Math.max(0, real)), from = performance.now();
     this.last = now; this.clock += dt;
     if (document.hidden) return;
     this.input.update(dt);
@@ -329,7 +346,9 @@ export class App implements Ctx {
     const st = this.game.state, alpha = loop.alpha, yaw = camera.rig.yaw;
     if (running) camera.update(st, input, set, alpha, dt, this.portrait);
     // Under a full page nothing moves, so nothing is drawn again.
-    if (running || this.scene === 'title' || this.dirty > 0) { this.dirty--; this.renderer.render(st, camera.rig, alpha, dt); }
+    const title = this.scene === 'title', steady = running || title;
+    if (steady && set.autoQuality && this.pace.frame(real, this.spent)) this.renderer.setScale(this.pace.scale);
+    if (steady || this.dirty > 0) { this.dirty--; this.renderer.render(st, camera.rig, alpha, dt); }
     if (running) {
       const free = !this.menus.open, thumbs = input.device === 'touch';
       this.hud.update(st, this.project, alpha, dt, this.w, this.h, yaw, thumbs);
@@ -346,6 +365,8 @@ export class App implements Ctx {
     this.audio.update(st, dt, running);
     for (const s of this.menus.all) if (s === this.menus.top) (s as Screen & LiveScreen).frame?.(this.clock, dt);
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.toastOn.set(false);
+    if (title) this.lighten();
+    this.spent = (performance.now() - from) / 1000;
   };
   private tick() {
     const st = this.game.state, yaw = this.camera.rig.yaw, free = !this.menus.open && (st.mode === 'playing' || st.mode === 'victory');

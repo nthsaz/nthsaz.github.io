@@ -1,5 +1,5 @@
 import { h, pct } from '../dom';
-import { RANGES, type Bus, type Settings } from '../settings';
+import { defaults, RANGES, type Bus, type Settings } from '../settings';
 import type { Ctx } from './ctx';
 import type { Screen } from './nav';
 import { button, choice, Page, slider, toggleRow, type Widget } from './widgets';
@@ -22,7 +22,8 @@ export function optionsScreen(ctx: Ctx, extra: { fullscreen: { get(): boolean; s
   window.addEventListener('resize', follow); document.addEventListener('fullscreenchange', follow);
   page.body.append(h('div', 'opts', null,
     part('Imagem',
-      add(choice('Qualidade', [['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']] as const, () => v.quality, q => s.set({ quality: q }), 'Baixe se o jogo engasgar')),
+      add(choice('Qualidade', [['auto', 'Automática'], ['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']] as const, () => v.autoQuality ? 'auto' : v.quality,
+        q => { if (q !== 'auto') s.set({ autoQuality: false, quality: q }); else if (!v.autoQuality) s.set({ autoQuality: true, quality: defaults().quality }); }, 'Automática deixa a imagem mais leve se o jogo engasgar')),
       full && add(full),
       range('Tamanho do texto', 'textScale', pct), range('Distância da câmera', 'camDistance', n => `${dec(n)} m`),
       flag('Menos movimento', 'reducedMotion', 'Reduz tremor de câmera e animações')),

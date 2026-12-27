@@ -15,29 +15,33 @@ export class Pace {
   scale = STEPS[0]!;
   /** Slow even at the lowest resolution: only a lighter quality level can help. */
   stuck = false;
-  private step = 0; private times: number[] = []; private sum = 0;
+  /** The screen itself shows fewer images, as phones do to save battery. Nothing the game draws would change that. */
+  capped = false;
+  private step = 0; private times: number[] = []; private sum = 0; private busy = 0;
   private start = 0; private good = 0; private patience = PATIENCE; private trying = false;
 
-  /** `dt`: seconds since the previous drawn frame. True when `scale` changed. */
-  frame(dt: number): boolean {
+  /** `dt`: seconds since the previous drawn frame. `work`: how many of them the game spent computing. True when `scale` changed. */
+  frame(dt: number, work = 0): boolean {
     if (!(dt > 0) || dt > .25) { this.forget(); return false; } // the app was away, or loading
-    this.times.push(dt); this.sum += dt;
+    this.times.push(dt); this.sum += dt; this.busy += work;
     if (this.sum < WINDOW || this.times.length < 12) return false;
-    const typical = this.times.sort((a, b) => a - b)[this.times.length >> 1]!; // one long frame is a hitch, not a slow device
+    const typical = this.times.sort((a, b) => a - b)[this.times.length >> 1]!, busy = this.busy / this.sum; // one long frame is a hitch, not a slow device
     this.forget();
-    return typical > SLOW ? this.slow(typical) : this.fine(typical);
+    return typical > SLOW ? this.slow(typical, busy) : this.fine(typical);
   }
   /** Starts over, for a new quality level. */
-  reset() { this.forget(); this.stuck = this.trying = false; this.good = 0; this.patience = PATIENCE; this.go(0); }
+  reset() { this.forget(); this.stuck = this.capped = this.trying = false; this.good = 0; this.patience = PATIENCE; this.go(0); }
 
-  private slow(typical: number): boolean {
+  private slow(typical: number, busy: number): boolean {
     this.good = 0;
     if (this.trying) { this.trying = false; this.patience *= 3; return this.go(this.step + 1); }
-    if (this.stuck) return false;
+    if (this.stuck || this.capped) return false;
     if (this.step === 0) this.start = typical;
     if (this.step < STEPS.length - 1) return this.go(this.step + 1);
-    this.stuck = true;
-    return typical > this.start * .85 ? this.go(0) : false; // drawing less changed nothing, so keep the sharp image
+    const gain = typical / this.start;
+    this.capped = gain > .95 && busy < .5; // a quarter of the image took just as long, and the game was mostly waiting
+    this.stuck = !this.capped;
+    return gain > .85 ? this.go(0) : false; // drawing less changed little, so keep the sharp image
   }
   private fine(typical: number): boolean {
     this.good++;
@@ -51,5 +55,5 @@ export class Pace {
     this.step = step; this.scale = STEPS[step]!;
     return this.scale !== was;
   }
-  private forget() { this.times.length = 0; this.sum = 0; }
+  private forget() { this.times.length = 0; this.sum = this.busy = 0; }
 }

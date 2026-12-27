@@ -4,7 +4,8 @@ import { TICK } from '../src/shared/types';
 import { createGame } from '../src/sim';
 import { pointsToEcho } from '../src/ui/hud';
 import { FixedLoop } from '../src/ui/loop';
-import { backStep, inPhoneApp, wantsWorker } from '../src/ui/native';
+import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
+import { readSettings } from '../src/ui/settings';
 
 describe('laço de 60 Hz', () => {
   test('mesmo tempo, mesmos passos, seja qual for a tela', () => {
@@ -49,7 +50,22 @@ describe('caminho até o eco', () => {
   });
 });
 
+describe('qualidade', () => {
+  test('é automática até a pessoa escolher, e a escolha fica', () => {
+    expect(readSettings(null).autoQuality).toBe(true);
+    expect(readSettings({ autoQuality: false, quality: 'alta' })).toMatchObject({ autoQuality: false, quality: 'alta' });
+    expect(readSettings({ autoQuality: 'sim', quality: 'ultra' })).toMatchObject({ autoQuality: true, quality: 'alta' });
+  });
+});
+
 describe('aplicativos', () => {
+  test('cada aparelho vê primeiro o seu', () => {
+    expect(deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140')).toBe('windows');
+    expect(deviceOf('Mozilla/5.0 (Linux; Android 15; Pixel 8) Chrome/140 Mobile')).toBe('android');
+    expect(deviceOf('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari')).toBe('apple');
+    expect(deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari')).toBe('apple');
+    expect(deviceOf('Mozilla/5.0 (X11; Linux x86_64) Firefox/143')).toBe('linux');
+  });
   const now = { broken: false, listening: false, title: false, depth: 0 };
   test('botão voltar do celular: fecha o que está aberto, pausa o jogo e só sai da tela inicial', () => {
     expect(backStep(now)).toBe('pause');

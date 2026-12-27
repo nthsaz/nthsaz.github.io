@@ -7,6 +7,8 @@ export type Bus = 'geral' | 'musica' | 'efeitos' | 'ambiente';
 export type PadGlyphs = 'auto' | 'letras' | 'posicao';
 export interface Settings {
   quality: Quality;
+  /** The game lowers the resolution, and then the quality, when the device cannot keep up. */
+  autoQuality: boolean;
   volume: Record<Bus, number>;
   mouseSens: number; padSens: number; touchSens: number;
   invertY: boolean; deadLeft: number; deadRight: number;
@@ -20,7 +22,7 @@ const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: c
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const defaults = (): Settings => ({
-  quality: coarse() ? 'media' : 'alta',
+  quality: coarse() ? 'media' : 'alta', autoQuality: true,
   volume: { geral: .8, musica: .7, efeitos: .9, ambiente: .7 },
   mouseSens: 1, padSens: 1, touchSens: 1, invertY: false, deadLeft: .14, deadRight: .12,
   autoCamera: true, camDistance: 5, vibration: true, reducedMotion: calm(), textScale: 1, touchScale: 1, hints: true, padGlyphs: 'auto',
@@ -41,7 +43,7 @@ export function readSettings(raw: unknown): Settings {
   const volume = { ...d.volume };
   for (const b of Object.keys(volume) as Bus[]) volume[b] = num(s.volume?.[b], RANGES.volume, volume[b]);
   return {
-    quality: one(s.quality, ['baixa', 'media', 'alta'], d.quality), volume,
+    quality: one(s.quality, ['baixa', 'media', 'alta'], d.quality), autoQuality: bool(s.autoQuality, true), volume,
     mouseSens: num(s.mouseSens, RANGES.mouseSens, 1), padSens: num(s.padSens, RANGES.padSens, 1), touchSens: num(s.touchSens, RANGES.touchSens, 1),
     invertY: bool(s.invertY, false), deadLeft: num(s.deadLeft, RANGES.deadLeft, d.deadLeft), deadRight: num(s.deadRight, RANGES.deadRight, d.deadRight),
     autoCamera: bool(s.autoCamera, true), camDistance: num(s.camDistance, RANGES.camDistance, d.camDistance),

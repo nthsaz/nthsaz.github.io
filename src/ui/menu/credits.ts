@@ -20,6 +20,6 @@ export function creditsScreen(ctx: Ctx): Screen & { refreshGlyphs(): void } {
     part('O jogo', 'O Último Dobre é uma obra original. A história, os nomes, os modelos, as texturas, as letras dos títulos, os ícones, os sons e a música foram feitos para ele e nascem do próprio código enquanto você joga. Não há imagens, fontes nem gravações de terceiros.'),
     part('Biblioteca de terceiros', 'O desenho em 3D usa a three.js, distribuída sob a licença MIT, que permite uso comercial. O texto dela está abaixo, como a licença pede.'),
     h('pre', '', { lang: 'en' }, MIT),
-    part('Privacidade', 'O jogo não envia nada a ninguém. A jornada e as opções ficam guardadas só neste navegador, e apagar os dados do site apaga as duas.')));
+    part('Privacidade', 'O jogo não envia nada a ninguém. A jornada e as opções ficam guardadas só neste aparelho, e apagar os dados do site ou do aplicativo apaga as duas.')));
   return { root: page.root, refreshGlyphs: () => page.refreshGlyphs() };
 }

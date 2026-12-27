@@ -24,11 +24,15 @@ describe('drawing resolution follows the device', () => {
     expect(play(p, 600, cost).length).toBeLessThan(12); // it tries again now and then, ever more rarely
     expect(p.stuck).toBe(false);
   });
-  it('gives the image back when the slowness was somewhere else', () => {
+  it('gives the image back when the slowness was in the computing', () => {
     const p = new Pace();
-    play(p, 12, () => 1 / 30);
-    expect(p.scale).toBe(1);
-    expect(p.stuck).toBe(true);
+    for (let t = 0; t < 12; t += 1 / 30) p.frame(1 / 30, .028);
+    expect([p.scale, p.stuck, p.capped]).toEqual([1, true, false]);
+  });
+  it('leaves everything as it was when the screen itself is limited to 30 images', () => {
+    const p = new Pace();
+    for (let t = 0; t < 60; t += 1 / 30) p.frame(1 / 30, .008);
+    expect([p.scale, p.stuck, p.capped]).toEqual([1, false, true]);
   });
   it('keeps the lower resolution when it helps but is not enough', () => {
     const p = new Pace();
