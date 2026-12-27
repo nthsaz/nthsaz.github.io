@@ -1,11 +1,14 @@
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import type { GameState } from '../src/shared/types';
 import { TICK } from '../src/shared/types';
 import { createGame } from '../src/sim';
+import { count } from '../src/ui/dom';
 import { pointsToEcho } from '../src/ui/hud';
+import { Journey } from '../src/ui/journey';
 import { FixedLoop } from '../src/ui/loop';
 import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
 import { firstQuality, readSettings, secondChance } from '../src/ui/settings';
+import { openStore } from '../src/ui/storage';
 
 describe('laço de 60 Hz', () => {
   test('mesmo tempo, mesmos passos, seja qual for a tela', () => {
@@ -96,4 +99,31 @@ describe('aplicativos', () => {
     expect(wantsWorker(phone, false, false)).toBe(false); expect(inPhoneApp(phone)).toBe(true); expect(inPhoneApp(site)).toBe(false);
     expect(wantsWorker({ protocol: 'http:', hostname: 'localhost' }, false, false)).toBe(false); expect(wantsWorker({ protocol: 'file:', hostname: '' }, false, false)).toBe(false);
   });
+});
+
+describe('jornada em duas abas', () => {
+  const disk = new Map<string, string>(), tab = () => new Journey(openStore(() => ({ getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => { disk.set(k, v); }, removeItem: (k: string) => { disk.delete(k); } }) as unknown as Storage));
+  const stored = () => disk.get('ultimo-dobre:jornada');
+  beforeEach(() => disk.clear());
+  test('a aba esquecida não apaga o que foi feito na outra', () => {
+    const a = tab(); expect(a.read()).toBeNull(); expect(a.write('100 almas')).toBe('saved'); expect(a.write('120 almas')).toBe('saved');
+    const b = tab(); expect(b.read()).toBe('120 almas'); expect(b.write('9999 almas')).toBe('saved');
+    expect(a.overtaken).toBe(true); expect(a.write('121 almas')).toBe('overtaken'); expect(stored()).toBe('9999 almas');
+  });
+  test('quem lê de novo assume a jornada, e a outra para', () => {
+    const a = tab(), b = tab(); a.read(); a.write('1'); b.read(); b.write('2');
+    expect(a.read()).toBe('2'); expect(a.write('3')).toBe('saved'); expect(b.write('2 e pouco')).toBe('overtaken'); expect(stored()).toBe('3');
+  });
+  test('a mesma jornada lida pelas duas ainda não é conflito, e uma jornada apagada pode ser escrita outra vez', () => {
+    const a = tab(), b = tab(); a.read(); a.write('1'); b.read(); expect(a.overtaken).toBe(false); expect(b.overtaken).toBe(false);
+    disk.clear(); expect(a.overtaken).toBe(false); expect(a.write('1')).toBe('saved');
+  });
+  test('sem onde salvar, a aba segue com a própria jornada', () => {
+    const a = new Journey(openStore(() => { throw new Error('SecurityError'); }));
+    expect(a.write('1')).toBe('refused'); expect(a.write('2')).toBe('refused'); expect(a.read()).toBe('2');
+  });
+});
+
+test('número e palavra concordam', () => {
+  expect([count(0, 'alma', 'almas'), count(1, 'alma', 'almas'), count(1200, 'alma', 'almas')]).toEqual(['0 almas', '1 alma', '1.200 almas']);
 });

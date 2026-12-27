@@ -1,7 +1,7 @@
 import { levelCost, maxHpFor, maxStaminaFor, STAT_NAMES, upgradeCost, weaponDamage, WEAPONS } from '../../shared/content';
 import type { Stats, WeaponId } from '../../shared/types';
 import { BELLS } from '../../shared/world';
-import { h, num } from '../dom';
+import { h, count, num } from '../dom';
 import { icon } from '../icons';
 import { bellName } from '../names';
 import type { Ctx } from './ctx';
@@ -43,7 +43,7 @@ export function bellScreen(ctx: Ctx, onClose: () => void): Screen & { refreshGly
       const full = next[k] >= MAX_STAT;
       const plus = h('button', 'step', { type: 'button', 'data-k': `${k}+`, 'aria-label': `Pôr um ponto em ${STAT_NAMES[k].name}`, click: () => {
         if (full) status.textContent = `${STAT_NAMES[k].name} já está no limite.`;
-        else if (more) { plan[k]++; status.textContent = ''; drawLevel(); } else status.textContent = `Faltam ${num(levelCost(g().level + n) - left)} almas para o próximo nível.`;
+        else if (more) { plan[k]++; status.textContent = ''; drawLevel(); } else { const miss = levelCost(g().level + n) - left; status.textContent = `${miss === 1 ? 'Falta' : 'Faltam'} ${count(miss, 'alma', 'almas')} para o próximo nível.`; }
       } }, '+');
       setDenied(minus, !plan[k]); setDenied(plus, !more || full);
       return h('div', 'row', null, h('div', 'row-label', null, h('span', '', null, STAT_NAMES[k].name), h('small', '', null, STAT_NAMES[k].desc)), h('div', 'stat-ctl', null, minus, h('span', 'stat-v', { 'aria-live': 'polite' }, ...change(num(s[k]), num(next[k]))), plus));
@@ -68,7 +68,7 @@ export function bellScreen(ctx: Ctx, onClose: () => void): Screen & { refreshGly
       const lvl = g().weapons[id]!, full = lvl >= MAX_UPGRADE, c = upgradeCost(lvl), ok = !full && g().souls >= c.souls && g().bronze >= c.bronze;
       const b = h('button', 'forge-row', { type: 'button', 'data-k': id, click: () => {
         if (full) { status.textContent = `${WEAPONS[id].name} não tem mais o que ganhar.`; return; }
-        if (!ok) { const miss = [g().souls < c.souls && `${num(c.souls - g().souls)} almas`, g().bronze < c.bronze && (c.bronze - g().bronze === 1 ? 'um pedaço de bronze' : `${num(c.bronze - g().bronze)} pedaços de bronze`)].filter(Boolean).join(' e '); status.textContent = `Ainda falta: ${miss}.`; return; }
+        if (!ok) { const souls = c.souls - g().souls, bronze = c.bronze - g().bronze, miss = [souls > 0 && count(souls, 'alma', 'almas'), bronze > 0 && count(bronze, 'pedaço de bronze', 'pedaços de bronze')].filter(Boolean); status.textContent = `${miss.length > 1 || Math.max(souls, bronze) > 1 ? 'Faltam' : 'Falta'} ${miss.join(' e ')}.`; return; }
         if (ctx.command({ type: 'upgradeWeapon', id })) { status.textContent = `${WEAPONS[id].name} agora é +${g().weapons[id]}.`; drawAll(); }
       } }, icon(id), h('span', 'forge-name', null, `${WEAPONS[id].name}${lvl ? ` +${lvl}` : ''}`),
       h('span', 'forge-dmg', null, h('small', '', null, 'Dano'), ...change(num(weaponDamage(id, lvl, g().stats)), full ? num(weaponDamage(id, lvl, g().stats)) : num(weaponDamage(id, lvl + 1, g().stats)))),

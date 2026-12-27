@@ -176,7 +176,10 @@ describe('the end of a fight', () => {
     const again = rig(r.game.serialize());
     expect(of(run(again, 3), 'victory').length).toBe(1);
     expect(again.sim.state.mode).toBe('victory');
-    const later = rig(again.game.serialize());
+    const unseen = rig(again.game.serialize()); // the game was closed before the ending was
+    expect(of(run(unseen, 3), 'victory').length).toBe(1);
+    expect(unseen.game.command({ type: 'leaveBell' })).toBe(true);
+    const later = rig(unseen.game.serialize());
     expect(of(run(later, 6), 'victory').length).toBe(0);
     expect(later.sim.state).toMatchObject({ mode: 'playing', progress: { won: true } });
   });

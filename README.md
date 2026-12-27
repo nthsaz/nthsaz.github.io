@@ -16,15 +16,15 @@ Souls-like original em 3D para celular e computador. O grande sino de uma cidade
 
 | Ação | Teclado e mouse | Controle |
 |---|---|---|
-| Andar, olhar | WASD, mouse ou setas | direcional esquerdo, direito |
+| Andar, olhar | WASD, mouse ou setas | analógico esquerdo, direito |
 | Golpe leve | clique esquerdo ou J | RB |
 | Golpe pesado (segure para carregar) | Shift + clique ou K | RT |
 | Bloquear, aparar | clique direito ou L, F | LB, LT |
 | Esquivar (toque), correr (segure) | Espaço | B |
 | Beber do frasco | R | X |
 | Interagir | E | A |
-| Travar a mira, trocar de alvo | Q ou clique do meio, Z e C | R3, girar o direcional direito |
-| Trocar de arma, duas mãos | Tab ou 1, G | direita no direcional digital, Y |
+| Travar a mira, trocar de alvo | Q ou clique do meio, Z e C | R3, girar o analógico direito |
+| Trocar de arma, duas mãos | Tab ou 1, G | direita no direcional, Y |
 | Equipamento, pausa | I, Esc | Back, Start |
 
 No celular há botões na tela. Teclado e controle podem ser remapeados em **Controles**.

@@ -8,13 +8,15 @@ import { button } from './widgets';
 
 export const summary = (s: GameState) => `Nível ${num(s.progress.level)}, ${areaName(s.area)}, ${duration(s.progress.playtime)}`;
 
-export interface TitleActions { resume(): void; fresh(): void; controls(): void; options(): void; credits(): void; fullscreen: (() => void) | null; download: (() => void) | null; leave: (() => void) | null }
+/** `outdated` says whether the journey changed since this screen was drawn, and draws it again. */
+export interface TitleActions { resume(): void; fresh(): void; outdated(): boolean; controls(): void; options(): void; credits(): void; fullscreen: (() => void) | null; download: (() => void) | null; leave: (() => void) | null }
 
 /** `saved` is null when there is nothing to continue. `warning` is shown under the menu. */
 export function titleScreen(ctx: Ctx, saved: GameState | null, warning: string, a: TitleActions): Screen & { refreshGlyphs(): void } {
   const foot = h('div', 'title-foot');
   const refreshGlyphs = () => foot.replaceChildren(...(ctx.input.device === 'touch' ? [] : [ctx.glyphs.rich('{ok} escolher')]));
   const start = () => {
+    if (a.outdated()) return;
     if (!saved) return a.fresh();
     confirm(ctx, 'Começar de novo?', `A jornada salva (${summary(saved).replace('Nível', 'nível')}) será apagada quando a nova começar.`, 'Manter a jornada', 'Apagar e começar', a.fresh);
   };

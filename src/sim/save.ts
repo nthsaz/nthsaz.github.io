@@ -19,7 +19,9 @@ function safeSpot(x: number, z: number, yaw: number, dead: string[]): SaveData['
 export function writeSave(sim: Sim): string {
   const st = sim.state, a = st.player, p = st.progress, dead = st.mode === 'dead';
   const pos = dead ? besideBell(BELLS.find(b => b.id === p.lastBell) ?? BELLS[0]) : safeSpot(a.x, a.z, a.yaw, p.bossesDead);
-  const data: SaveData = { v: SAVE_VERSION, rng: sim.rng.seed, hp: dead ? a.maxHp : a.hp, pos, slain: dead ? [] : [...sim.slain], progress: dead ? { ...p, flasks: p.maxFlasks } : p, mark: st.echoMark };
+  // An ending nobody closed has not been seen yet: the journey comes back to it.
+  const progress = dead ? { ...p, flasks: p.maxFlasks } : st.mode === 'victory' ? { ...p, won: false } : p;
+  const data: SaveData = { v: SAVE_VERSION, rng: sim.rng.seed, hp: dead ? a.maxHp : a.hp, pos, slain: dead ? [] : [...sim.slain], progress, mark: st.echoMark };
   return JSON.stringify(data);
 }
 

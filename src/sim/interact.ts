@@ -64,7 +64,7 @@ export function updateInteract(sim: Sim): void {
     if (crit) { h.use = 0; startCrit(sim, crit.foe, crit.back); }
     else if (use) { h.use = 0; use.run(); }
   }
-  if (crit) set(st, 'riposte', crit.back ? 'Golpe pelas costas' : 'Golpe fatal');
+  if (crit) set(st, 'riposte', crit.back ? 'Golpe pelas costas' : 'Golpe certeiro');
   else if (use) set(st, use.kind, use.text);
   else st.prompt = null;
 }

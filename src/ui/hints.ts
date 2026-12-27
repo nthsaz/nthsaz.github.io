@@ -45,7 +45,7 @@ const HINTS: Hint[] = [
   { id: 'aparo', read: 9, text: '{parry} no instante do golpe abre a guarda do inimigo', when: n => n.n.kills > 1 && near(n, 6) && !!n.s.player.shield && !n.s.player.twoHand, done: n => n.n.parried > 0 },
   { id: 'alvo', read: 7, text: '{flick} mudar de alvo', when: n => n.s.lockId !== null && n.foes > 1, done: n => n.n.lockSwitch > 0 },
   { id: 'correr', read: 9, text: '{dodge} toque para esquivar, segure para correr', when: n => n.walked > 14, done: n => n.n.dodge > 0 && n.n.sprint > 0 },
-  { id: 'sino', read: 10, text: 'Sinos curam, enchem os frascos e guardam a jornada. Os mortos também se levantam de novo.', when: n => n.s.prompt?.kind === 'bell', done: n => n.n.rest > 0 },
+  { id: 'sino', read: 10, text: 'Sinos curam, enchem os frascos e salvam a jornada. Os mortos também se levantam de novo.', when: n => n.s.prompt?.kind === 'bell', done: n => n.n.rest > 0 },
   { id: 'nevoa', read: 9, text: 'Há alguém forte depois da névoa. Só se sai de lá quando um dos dois cair.', when: n => n.s.prompt?.kind === 'gate' && !n.s.boss && n.s.closedGates.some(g => g.startsWith('nevoa')) && /névoa/i.test(n.s.prompt.text) },
   { id: 'equipar', read: 10, text: '{equipment} ver e trocar o que você achou', when: n => n.n.gear > 0 && !near(n, 9), done: n => n.n.equipment > 0 },
   { id: 'trocar', read: 9, text: '{swapWeapon} passar para a outra arma', when: n => n.s.progress.equip.right[0] !== null && n.s.progress.equip.right[1] !== null, done: n => n.n.swapped > 0 },

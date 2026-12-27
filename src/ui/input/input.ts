@@ -3,6 +3,7 @@ import type { Settings } from '../settings';
 import { ACTIONS, type Action, DEFAULT_PAD, PAD_ACTIONS } from './actions';
 import { EdgeLatch, Flick, radialDeadzone, TapHold, triggerDown, type Vec2 } from './analog';
 import { isReserved, KeyLookup, SHIFT } from './bindings';
+import { PadReader, padState } from './pads';
 
 export type Device = 'keys' | 'pad' | 'touch';
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'prev' | 'next' | 'close' | 'start';
@@ -61,6 +62,7 @@ export class Input {
   private keys: KeyLookup;
   private padAction = new Array<Action | undefined>(32);
   private codeAction = new Map<string, Action | undefined>();
+  private pads = new PadReader(); private padNow = padState();
   private padDown = new Uint8Array(32); private padSent = new Array<Action | undefined>(32);
   private padIndex = -1; private padsAllowed = typeof navigator !== 'undefined' && 'getGamepads' in navigator;
   private navDir: Nav | null = null; private navWait = 0;
@@ -297,30 +299,31 @@ export class Input {
     try { pads = navigator.getGamepads(); } catch { this.padsAllowed = false; return; }
     let pad = this.padIndex >= 0 ? pads[this.padIndex] ?? null : null;
     if (pad && !pad.connected) pad = null;
+    let fresh = false;
     for (let i = 0; i < pads.length; i++) { // change pads only when another one is pressed and this one is idle
       const p = pads[i];
       if (!p || p === pad || !p.connected || i === this.padIndex || !(pad ? anyButton(p) && !anyButton(pad) : anyButton(p) || leaning(p))) continue;
-      this.dropPad(); this.padIndex = i; pad = p;
+      this.dropPad(); this.padIndex = i; pad = p; fresh = true;
       break;
     }
     if (!pad) { if (this.stick.x || this.stick.y) this.stick.x = this.stick.y = 0; return; }
 
-    const bs = pad.buttons, n = Math.min(bs.length, 32);
+    const now = this.pads.read(pad, this.padNow, fresh);
     let any = false;
-    for (let b = 0; b < n; b++) {
-      const was = this.padDown[b] === 1, v = bs[b].value;
-      const down = b === 6 || b === 7 ? triggerDown(v, was) : bs[b].pressed || v > .5;
+    for (let b = 0; b < now.n; b++) {
+      const was = this.padDown[b] === 1, v = now.buttons[b];
+      const down = b === 6 || b === 7 ? triggerDown(v, was) : v > .5;
       any ||= down;
       if (down !== was) { this.padDown[b] = +down; this.padButton(b, down); }
     }
     if (this.capture?.kind === 'pad' && !any) this.capture.armed = true;
 
-    const ax = pad.axes, s = this.settings;
-    radialDeadzone(ax[0] ?? 0, -(ax[1] ?? 0), s.deadLeft, this.stick);
-    radialDeadzone(ax[2] ?? 0, ax[3] ?? 0, s.deadRight, this.aim);
+    const s = this.settings;
+    radialDeadzone(now.lx, -now.ly, s.deadLeft, this.stick);
+    radialDeadzone(now.rx, now.ry, s.deadRight, this.aim);
     if (Math.abs(this.stick.x) + Math.abs(this.stick.y) > .35 || Math.abs(this.aim.x) + Math.abs(this.aim.y) > .35) this.setDevice('pad');
     if (this.mode === 'menu') { this.padMenu(dt); return; }
-    const step = this.flick.update(ax[2] ?? 0);
+    const step = this.flick.update(now.rx);
     if (this.targetLocked) { if (step) this.edges.press(step < 0 ? IDX.lockPrev : IDX.lockNext); return; }
     const m = Math.hypot(this.aim.x, this.aim.y);
     if (m > 0) {

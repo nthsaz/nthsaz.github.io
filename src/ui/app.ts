@@ -5,17 +5,19 @@ import { CameraController } from './camera';
 import { Cell, h, text, toggle } from './dom';
 import { Glyphs, learnKey, learnLayout } from './glyphs';
 import { Hints } from './hints';
-import { Hud, loadoutIcon } from './hud';
+import { Hud, loadoutIcon, type Thumbs } from './hud';
 import { icon } from './icons';
+import { SHIFT } from './input/bindings';
 import { type Device, Input } from './input/input';
 import { TouchControls } from './input/touch';
+import { Journey } from './journey';
 import { FixedLoop } from './loop';
 import { bellScreen } from './menu/bell';
 import { controlsScreen } from './menu/controls';
 import { creditsScreen } from './menu/credits';
 import type { Ctx, LiveScreen } from './menu/ctx';
 import { downloadScreen } from './menu/download';
-import { deathScreen, victoryScreen } from './menu/ending';
+import { deathScreen, overtakenScreen, victoryScreen } from './menu/ending';
 import { equipmentScreen } from './menu/equipment';
 import { logo } from './menu/logo';
 import { focus, Menus, type Screen, type UiSound } from './menu/nav';
@@ -29,7 +31,7 @@ import { openStore } from './storage';
 
 export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
 
-const SAVE = 'jornada', AUTOSAVE = 20, /** ms the graphics card may take to get ready before the game goes on anyway */ PATIENCE = 90000;
+const AUTOSAVE = 20, /** ms the graphics card may take to get ready before the game goes on anyway */ PATIENCE = 90000;
 const hasWebGL = () => {
   try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; }
 };
@@ -47,20 +49,22 @@ const drawn = (gl: WebGL2RenderingContext | null) => new Promise<void>(go => {
 export class App implements Ctx {
   readonly settings: SettingsStore; readonly glyphs: Glyphs; readonly input: Input; readonly menus: Menus;
   game!: Game; renderer: Renderer | null = null;
-  private store = openStore(); private root = document.documentElement;
+  private store = openStore(); private journey = new Journey(this.store); private root = document.documentElement;
   private surface = document.getElementById('surface')!; private canvas!: HTMLCanvasElement;
   private hud: Hud; private touch: TouchControls; private hints: Hints; private audio = new GameAudio();
   private camera = new CameraController(); private loop = new FixedLoop(); private pace = new Pace(); /** seconds the last frame took to compute */ private spent = 0;
   private scene: 'title' | 'play' = 'title';
   /** The bell, the fall and the ending: menus under which the world keeps moving. */
   private overlay: Screen | null = null;
+  /** Another tab went on with the journey: this one stands still and says so, instead of saving an older day over it. */
+  private stopped = false; private halt: Screen | null = null;
   private timers: { t: number; fn(): void }[] = [];
   private last = 0; private clock = 0; /** the first title screen was reached */ private up = false; /** the graphics card is ready: until then nothing is drawn and the world waits */ private lit = false; private looping = false; private w = 1; private h = 1; private portrait = false; private dirty = 3;
   private saveT = 0; private told = new Set<string>(); private fatalEl: HTMLElement | null = null; private quality = ''; private grabT = 0;
   private toastEl = h('div', 'toast', { role: 'status' }); private toastT = 0; private toastText = text(this.toastEl); private toastOn = toggle(this.toastEl, 'on');
   private grabOn: Cell<boolean>; private playing = toggle(this.root, 'playing');
   /** What the stick and the buttons cover on a screen lying down: see `Thumbs`. */
-  private thumbs = { top: 0, left: 0, right: 0 };
+  private thumbs: Thumbs = { top: 0, left: 0, right: 0 };
   private rotateOn: Cell<boolean>; private rotateT = 0; private upright = false;
   private project = (x: number, y: number, z: number) => this.renderer?.project(x, y, z) ?? null;
   private wake: { release(): Promise<void> } | null = null;
@@ -92,6 +96,7 @@ export class App implements Ctx {
 
     document.addEventListener('visibilitychange', () => this.visible(!document.hidden));
     window.addEventListener('pagehide', () => this.save(false));
+    window.addEventListener('storage', () => { if (this.scene === 'play') this.stopped ||= this.journey.overtaken; }); // written by another tab
     window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && this.input.device !== 'touch') this.open('pause'); }, 400));
     new ResizeObserver(() => this.resize()).observe(this.surface);
     this.settings.on(v => this.apply(v));
@@ -151,7 +156,7 @@ export class App implements Ctx {
   private lost() {
     this.save(false);
     if (this.scene === 'play' && !this.menus.open) this.open('pause');
-    this.fatal('A imagem se apagou', ['O sistema interrompeu os gráficos. Sua jornada está guardada.'], 'Acender de novo');
+    this.fatal('A imagem se apagou', ['O sistema interrompeu os gráficos. Sua jornada está salva.'], 'Acender de novo');
   }
   private fatal(title: string, lines: string[], action: string, detail = '') {
     this.fatalEl?.remove();
@@ -200,7 +205,7 @@ export class App implements Ctx {
   }
   private refreshGlyphs() { this.hud.refreshGlyphs(); this.hints.refreshGlyphs(); for (const s of this.menus.all) (s as Screen & LiveScreen).refreshGlyphs?.(); }
   private showTouch() { this.touch.show(this.scene === 'play' && !this.menus.open && this.input.device === 'touch'); }
-  private actionOf(e: KeyboardEvent) { const k = this.settings.value.keys; return k.equipment.includes(e.code) ? 'equipment' : k.pause.includes(e.code) ? 'pause' : undefined; }
+  private actionOf(e: KeyboardEvent) { const k = this.settings.value.keys; const on = (keys: string[]) => keys.includes(e.code) || (e.shiftKey && keys.includes(SHIFT + e.code)); return on(k.equipment) ? 'equipment' : on(k.pause) ? 'pause' : undefined; }
   private gesture() {
     this.audio.unlock();
     // Browsers don't count gamepad buttons as permission to play sound.
@@ -244,36 +249,43 @@ export class App implements Ctx {
 
   // ---- saving ----
   private load(): { game: Game; saved: boolean; warning: string } {
-    const raw = this.store.get(SAVE), game = this.parts.createGame(raw ?? undefined, seed());
+    const raw = this.journey.read(), game = this.parts.createGame(raw ?? undefined, seed());
     let saved = false;
     if (raw) {
       // A save that can't be read quietly becomes a new game: compare to find out.
       try { const a = JSON.parse(raw).progress, b = game.state.progress; saved = a.playtime === b.playtime && a.level === b.level && a.souls === b.souls; } catch { /* not even JSON */ }
-      if (!saved) this.store.set(`${SAVE}-ilegivel`, raw);
+      if (!saved) this.journey.setAside(raw);
     }
-    const warning = raw && !saved ? 'A jornada guardada não pôde ser lida. Uma cópia dela continua no navegador, mas será preciso começar outra.'
-      : this.store.persistent ? '' : 'Este navegador não deixa o jogo guardar nada aqui. A jornada dura até você fechar a página.';
+    const warning = raw && !saved ? 'A jornada salva não pôde ser lida. Uma cópia dela continua no navegador, mas será preciso começar outra.'
+      : this.store.persistent ? '' : 'Este navegador não deixa o jogo salvar nada aqui. A jornada dura até você fechar a página.';
     return { game, saved, warning };
   }
   private save(show = true) {
-    if (this.scene !== 'play' || !this.game) return;
+    if (this.scene !== 'play' || !this.game || this.stopped) return;
     this.saveT = 0;
-    let ok = false;
-    try { ok = this.store.set(SAVE, this.game.serialize()); } catch (e) { console.error(e); }
-    if (ok) { if (show) this.hud.flashSaved(); return; }
+    let how: ReturnType<Journey['write']> = 'refused';
+    try { how = this.journey.write(this.game.serialize()); } catch (e) { console.error(e); }
+    if (how === 'saved') { if (show) this.hud.flashSaved(); return; }
+    if (how === 'overtaken') { this.stopped = true; return; }
     // When nothing can ever be kept the title said so already; this is for a full disk or permission taken away.
-    if (this.store.persistent && !this.told.has('salvar')) { this.told.add('salvar'); this.toast('O navegador não deixou guardar a jornada. Ela dura até você fechar a página.', 7); }
+    if (this.store.persistent && !this.told.has('salvar')) { this.told.add('salvar'); this.toast('O navegador não deixou salvar a jornada. Ela dura até você fechar a página.', 7); }
   }
+
+  /** Go on with the journey as it is saved now, wherever that was done. */
+  private goOn() { const found = this.load(); if (found.saved) this.play(found.game); else this.toTitle(found); }
+  /** The title offers what is saved now, not what was there when it was drawn. */
+  private freshTitle(): boolean { if (this.scene !== 'title' || !this.journey.overtaken) return false; this.toTitle(); return true; }
 
   // ---- scenes ----
   private toTitle(found = this.load()) {
-    this.scene = 'title'; this.playing.set(false); this.timers.length = 0; this.overlay = null;
+    this.scene = 'title'; this.stopped = false; this.playing.set(false); this.timers.length = 0; this.overlay = null;
     this.menus.clear();
     this.game = found.game;
     this.renderer?.setTitleMode(true); this.audio.settle(this.game.state); this.audio.setTitle(true); this.stay(false);
     const fs = this.fullscreen;
     this.menus.push(titleScreen(this, found.saved ? this.game.state : null, found.warning, {
-      resume: () => this.play(this.game), fresh: () => this.play(this.parts.createGame(undefined, seed())),
+      resume: () => { if (this.journey.overtaken) this.goOn(); else this.play(this.game); }, outdated: () => this.freshTitle(),
+      fresh: () => { this.journey.read(); this.play(this.parts.createGame(undefined, seed())); },
       controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), credits: () => this.menus.push(creditsScreen(this)),
       fullscreen: fs && (() => fs.set(!fs.get())), download: this.onSite ? () => this.menus.push(downloadScreen(this)) : null, leave: this.leave,
     }));
@@ -281,7 +293,7 @@ export class App implements Ctx {
     if (boot) { boot.id = ''; boot.classList.add('gone'); setTimeout(() => boot.remove(), 900); }
   }
   private play(game: Game) {
-    this.game = game; this.scene = 'play'; this.playing.set(true);
+    this.game = game; this.scene = 'play'; this.stopped = false; this.timers.length = 0; this.playing.set(true);
     this.renderer?.setTitleMode(false); this.audio.setTitle(false); this.audio.settle(game.state);
     this.loop.reset(); this.hints.reset(); this.arrive(); this.grabT = 0;
     this.menus.clear();
@@ -301,7 +313,7 @@ export class App implements Ctx {
     const v = this.settings.value;
     if (!this.pace.stuck || !v.autoQuality || v.quality === 'baixa' || !this.renderer || this.fatalEl) return;
     this.settings.set({ quality: v.quality === 'alta' && !this.pace.crawling ? 'media' : 'baixa', judged: Date.now() });
-    this.toast('A imagem ficou mais leve, para o jogo correr liso. Dá para mudar em Opções.', 6);
+    this.toast('A imagem ficou mais leve, para o jogo rodar liso. Dá para mudar em Opções.', 6);
   }
   /** Equipment or pause, from any device, and only when the player is free to stop. */
   private open(what: 'equipment' | 'pause') {
@@ -359,7 +371,7 @@ export class App implements Ctx {
   }
 
   // ---- clock ----
-  private get running() { return this.scene === 'play' && this.lit && !this.fatalEl && !document.hidden && (!this.menus.open || this.overlay !== null); }
+  private get running() { return this.scene === 'play' && this.lit && !this.stopped && !this.fatalEl && !document.hidden && (!this.menus.open || this.overlay !== null); }
   private frame = (now: number) => {
     requestAnimationFrame(this.frame);
     const real = (now - this.last) / 1000, dt = Math.min(.25, Math.max(0, real)), from = performance.now();
@@ -367,6 +379,7 @@ export class App implements Ctx {
     if (document.hidden) return;
     this.input.update(dt);
     if (this.fatalEl || !this.renderer || !this.up) return;
+    if (this.stopped && this.menus.top !== this.halt) this.menus.push(this.halt = overtakenScreen(() => this.goOn(), () => this.toTitle()));
     const running = this.running, set = this.settings.value, { camera, input, loop } = this;
     if (running) {
       const n = loop.advance(dt);
@@ -411,7 +424,7 @@ export class App implements Ctx {
   toast(t: string, seconds = 5) { this.toastText.set(t); this.toastOn.set(true); this.toastT = seconds; }
   /** The game left the front of the screen, or came back: a hidden tab, or another app over ours. */
   visible(on: boolean) {
-    if (!on) { this.open('pause'); this.save(false); } else { this.last = performance.now(); if (this.scene === 'play') this.stay(true); }
+    if (!on) { this.open('pause'); this.save(false); } else { this.last = performance.now(); if (this.scene === 'play') { this.stay(true); this.stopped ||= this.journey.overtaken; } else if (this.up && this.menus.all.length === 1) this.freshTitle(); }
     this.audio.pause(!on);
   }
   /** Keeps the screen on while playing with thumbs or a gamepad, which the system doesn't count as activity. */

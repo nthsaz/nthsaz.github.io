@@ -231,6 +231,26 @@ describe('Input', () => {
     const p = pad(); pads[0] = p; set(p, 4, 1); frame(); pads[0] = null; fire('gamepaddisconnected', { gamepad: p });
     expect(hooks.onAction).toHaveBeenCalledWith('pause'); expect(frame().block).toBe(false);
   });
+  test('controle sem mapa padrão no Linux: tudo no lugar, e gatilho solto não gira a câmera', () => {
+    // stick, trigger, stick, trigger, cross; eleven buttons, as an Xbox pad comes from a browser that does not know it
+    const p: any = { ...pad(), id: '045e-028e-Microsoft X-Box 360 pad', mapping: '', axes: [0, 0, -1, 0, 0, -1, 0, 0] }; p.buttons.length = 11; pads[0] = p;
+    set(p, 5, 1); expect(flags(frame())).toEqual(['light']); set(p, 5, 0); frame(); expect(input.device).toBe('pad');
+    input.look.x = input.look.y = 0; for (let i = 0; i < 200; i++) frame(); expect(input.look).toEqual({ x: 0, y: 0 });
+    key('KeyW'); frame(); expect(input.device).toBe('keys'); key('KeyW', true); // and the keyboard can take over
+    p.axes = [0, 0, -1, 1, 0, -1, 0, 0]; frame(); expect(input.look.x).toBeGreaterThan(0); expect(input.device).toBe('pad'); p.axes = [0, 0, -1, 0, 0, -1, 0, 0]; frame();
+    for (const [axes, flag] of [[[0, 0, 1, 0, 0, -1, 0, 0], 'parry'], [[0, 0, -1, 0, 0, 1, 0, 0], 'heavy'], [[0, 0, -1, 0, 0, -1, 1, 0], 'swapWeapon']] as const) { p.axes = axes; expect(flags(frame()), flag).toEqual([flag]); p.axes = [0, 0, -1, 0, 0, -1, 0, 0]; frame(); }
+    set(p, 10, 1); expect(flags(frame())).toEqual(['lock']); set(p, 10, 0); frame(); set(p, 7, 1); frame(); expect(hooks.onAction).toHaveBeenLastCalledWith('pause');
+  });
+  test('o gatilho que diz 0 até ser tocado pela primeira vez não dispara sozinho', () => {
+    const p: any = { ...pad(), mapping: '', axes: [0, 0, 0, 0, 0, 0, 0, 0] }; p.buttons.length = 13; pads[0] = p;
+    set(p, 0, 1); expect(flags(frame())).toEqual(['interact']); set(p, 0, 0); for (let i = 0; i < 30; i++) expect(flags(frame())).toEqual([]);
+    p.axes = [0, 0, 0, 0, 0, .9, 0, 0]; expect(flags(frame())).toEqual(['heavy']); p.axes = [0, 0, 0, 0, 0, -1, 0, 0]; frame(); expect(frame().heavyHeld).toBe(false);
+  });
+  test('controle desconhecido de quatro eixos: o que descansa no fim do curso não é analógico, até sossegar no meio', () => {
+    const p: any = { ...pad(), mapping: '', axes: [0, 0, -1, -1] }; pads[0] = p; set(p, 5, 1); frame(); set(p, 5, 0);
+    for (let i = 0; i < 100; i++) frame(); expect(input.look).toEqual({ x: 0, y: 0 });
+    p.axes = [0, 0, 0, 0]; for (let i = 0; i < 40; i++) frame(); p.axes = [0, 0, 1, 0]; frame(); expect(input.look.x).toBeGreaterThan(0);
+  });
   test('um aparelho parado com eixo no fim do curso não rouba o controle', () => {
     pads[0] = { ...pad(), mapping: '', axes: [0, 0, -1, -1] }; frame(); expect(input.device).toBe('keys');
     const p = { ...pad(), index: 1 }; pads[1] = p; set(p, 5, 1); expect(flags(frame())).toEqual(['light']);

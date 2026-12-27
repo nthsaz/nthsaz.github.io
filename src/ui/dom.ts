@@ -38,6 +38,8 @@ export function replay(e: HTMLElement, cls: string) { e.classList.remove(cls); v
 
 const nf = new Intl.NumberFormat('pt-BR');
 export const num = (n: number) => nf.format(Math.round(n));
+/** `1 alma`, `1.200 almas`. */
+export const count = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
 export const pct = (n: number) => `${Math.round(n * 100)}%`;
 export function duration(seconds: number): string {
   const m = Math.floor(seconds / 60), hours = Math.floor(m / 60);
