@@ -17,11 +17,13 @@ export function optionsScreen(ctx: Ctx, extra: { fullscreen: { get(): boolean; s
   const volume = (label: string, bus: Bus) => add(slider(label, RANGES.volume, () => v.volume[bus], n => s.set({ volume: { ...v.volume, [bus]: n } }), pct));
   const part = (title: string, ...rows: (HTMLElement | null)[]) => h('section', 'opt', null, h('h3', '', null, title), ...rows);
 
-  const fs = extra.fullscreen;
+  // Entering and leaving full screen takes a moment, and F11 does it too: the switch follows the window.
+  const fs = extra.fullscreen, full = fs && toggleRow('Tela cheia', fs.get, fs.set), follow = () => full?.refresh();
+  window.addEventListener('resize', follow); document.addEventListener('fullscreenchange', follow);
   page.body.append(h('div', 'opts', null,
     part('Imagem',
       add(choice('Qualidade', [['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']] as const, () => v.quality, q => s.set({ quality: q }), 'Baixe se o jogo engasgar')),
-      fs && add(toggleRow('Tela cheia', fs.get, fs.set)),
+      full && add(full),
       range('Tamanho do texto', 'textScale', pct), range('Distância da câmera', 'camDistance', n => `${dec(n)} m`),
       flag('Menos movimento', 'reducedMotion', 'Reduz tremor de câmera e animações')),
     part('Som', volume('Geral', 'geral'), volume('Música', 'musica'), volume('Efeitos', 'efeitos'), volume('Ambiente', 'ambiente')),
@@ -36,5 +38,5 @@ export function optionsScreen(ctx: Ctx, extra: { fullscreen: { get(): boolean; s
       h('div', 'row', null, h('div', 'row-label', null, h('span', '', null, 'Opções originais')), button('Restaurar', () => { s.reset(); for (const w of all) w.refresh(); done.textContent = 'Opções restauradas. Os botões que você trocou continuam como estão.'; }, 'btn small')))));
   const done = h('p', 'opt-done', { role: 'status' });
   page.body.append(done);
-  return { root: page.root, refreshGlyphs: () => page.refreshGlyphs() };
+  return { root: page.root, refreshGlyphs: () => page.refreshGlyphs(), onClose: () => { window.removeEventListener('resize', follow); document.removeEventListener('fullscreenchange', follow); } };
 }

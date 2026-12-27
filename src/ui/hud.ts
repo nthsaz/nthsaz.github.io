@@ -1,5 +1,6 @@
 import { BOSSES, WEAPONS } from '../shared/content';
 import type { Actor, GameEvent, GameState, ItemRef, ShieldId, WeaponId } from '../shared/types';
+import { floorAt } from '../shared/world';
 import { lockTarget } from './camera';
 import { Cell, h, num, replay, text, toggle } from './dom';
 import type { Glyphs, HintToken } from './glyphs';
@@ -45,6 +46,13 @@ class FoeBar {
 
 interface Notice { title: string; sub: string; cls: string; time: number }
 
+/** Should the way to the echo be shown? During a boss fight only when it lies in that same arena: no other mark can be reached from there. */
+export function pointsToEcho(s: GameState): boolean {
+  const m = s.echoMark;
+  if (!m || s.mode !== 'playing' || (s.boss && floorAt(m.x, m.z)?.arena !== s.boss.kind)) return false;
+  return Math.hypot(m.x - s.player.x, m.z - s.player.z) > 3.5;
+}
+
 export class Hud {
   readonly root = h('div', 'hud');
   private hp = new Bar('bar-hp'); private st = new Bar('bar-st', false);
@@ -58,8 +66,8 @@ export class Hud {
   private lockEl = h('div', 'lock-mark', null, h('i'), h('i')); private lockOn: Cell<boolean>; private lx = NaN; private ly = NaN;
   private echoEl: HTMLElement; private echoOn: Cell<boolean>; private echoDist: Cell<string | number>; private ex = NaN; private ey = NaN;
   private hurts: HTMLElement[] = []; private hurtNext = 0;
-  private noticeEl = h('div', 'notice'); private queue: Notice[] = []; private noticeT = 0;
-  private items = h('div', 'items'); private live = h('div', 'sr', { 'aria-live': 'polite' }); private alert = h('div', 'sr', { 'aria-live': 'assertive' });
+  private noticeEl = h('div', 'notice'); private noticeOn = false; private fade = .7; private queue: Notice[] = []; private noticeT = 0;
+  private items = h('div', 'items'); private found: ItemRef[] = []; private live = h('div', 'sr', { 'aria-live': 'polite' }); private alert = h('div', 'sr', { 'aria-live': 'assertive' });
   private saved = h('div', 'saved', null, icon('sino'));
   /** Set by main: the touch layer shows the prompt as a button instead. */
   promptText: string | null = null;
@@ -103,7 +111,7 @@ export class Hud {
   /** After loading another game: no stale trails, counters or notices. */
   reset(state: GameState) {
     this.hp.jump(state.player.hp / state.player.maxHp); this.soulsShown = state.progress.souls;
-    this.queue.length = 0; this.noticeT = 0; this.noticeEl.classList.remove('on'); this.items.replaceChildren();
+    this.queue.length = 0; this.noticeT = 0; this.noticeOn = false; this.noticeEl.classList.remove('on'); this.items.replaceChildren(); this.found.length = 0;
     for (const f of this.foes) f.free();
     this.bossId.reset(); this.boss.classList.remove('on'); this.gainT = 0; this.gain.classList.remove('on');
   }
@@ -111,18 +119,18 @@ export class Hud {
   flashSaved() { replay(this.saved, 'on'); }
   /** Something is being announced in the middle of the screen. */
   get busy() { return this.noticeT > 0 || this.queue.length > 0; }
-  /** What was just picked up is on screen. */
-  get showsItem() { return this.items.childElementCount > 0; }
+  /** What was just picked up is on screen, or about to be. */
+  get showsItem() { return this.items.childElementCount > 0 || this.found.length > 0; }
 
   notice(title: string, sub = '', cls = '', time = 3.6) {
     this.queue.push({ title, sub, cls, time }); this.say(sub ? `${title}. ${sub}` : title);
   }
-  item(i: ItemRef) {
+  item(i: ItemRef) { this.found.push(i); this.say(`Você pegou: ${itemInfo(i).name}`); }
+  private showItem(i: ItemRef) {
     const { name, desc } = itemInfo(i), e = h('div', 'item', null, icon(itemIcon(i)), h('div', '', null, h('b', '', null, name), h('span', '', null, desc)));
     e.addEventListener('animationend', () => e.remove());
     this.items.append(e);
     while (this.items.children.length > 3) this.items.firstElementChild!.remove();
-    this.say(`Você pegou: ${name}`);
   }
 
   onEvents(events: readonly GameEvent[], s: GameState, camYaw: number) {
@@ -204,30 +212,38 @@ export class Hud {
     this.lockOn.set(!!lp);
     if (lp) { const x = Math.round(lp.x), y = Math.round(lp.y); if (x !== this.lx || y !== this.ly) { this.lx = x; this.ly = y; this.lockEl.style.transform = `translate(${x}px,${y}px)`; } }
     this.placeEcho(s, project, w, hgt, camYaw);
-    this.runNotices(dt);
+    this.announce(dt, hgt <= 560 || hgt > w);
   }
 
   /** The way back to the echo: on the spot when in view, on the edge of the screen otherwise. */
   private placeEcho(s: GameState, project: Project, w: number, hgt: number, camYaw: number) {
-    const m = s.echoMark, dx = m ? m.x - s.player.x : 0, dz = m ? m.z - s.player.z : 0, d = Math.hypot(dx, dz);
-    const on = !!m && s.mode === 'playing' && !s.boss && d > 3.5;
+    const m = s.echoMark, on = pointsToEcho(s);
     this.echoOn.set(on);
     if (!on || !m) return;
-    this.echoDist.set(`${Math.round(d)} m`);
+    const dx = m.x - s.player.x, dz = m.z - s.player.z;
+    this.echoDist.set(`${Math.round(Math.hypot(dx, dz))} m`);
     const p = project(m.x, m.y + 1.5, m.z), side = -wrapAngle(Math.atan2(-dx, -dz) - camYaw), pad = 44;
     let x: number, y: number;
     if (p && Math.abs(side) < 1.2 && p.x > pad && p.x < w - pad) { x = p.x; y = Math.max(hgt * .2, Math.min(hgt * .72, p.y)); } else { x = side < 0 ? pad : w - pad; y = hgt * .42; }
     x = Math.round(x); y = Math.round(y);
     if (x !== this.ex || y !== this.ey) { this.ex = x; this.ey = y; this.echoEl.style.transform = `translate(${x}px,${y}px)`; }
   }
-  private runNotices(dt: number) {
-    if (this.noticeT > 0) { if ((this.noticeT -= dt) <= 0) this.noticeEl.classList.remove('on'); return; }
-    if ((this.noticeT -= dt) > -.7 || !this.queue.length) return; // let the last one fade
-    const n = this.queue.shift()!;
-    this.noticeEl.className = `notice ${n.cls}`;
-    this.noticeEl.replaceChildren(h('div', 'band'), lettering(n.title, 'notice-title', 20, 1), n.sub ? h('p', '', null, n.sub) : '', h('div', 'band low'));
-    void this.noticeEl.offsetWidth;
-    this.noticeEl.classList.add('on'); this.noticeT = this.reduced() ? n.time + .6 : n.time;
+  /** Titles and found things. On a small screen they share one spot and take turns: something found goes ahead of the name of a
+   *  place, even one already showing, but the fall of a boss goes ahead of what it left behind. */
+  private announce(dt: number, small: boolean) {
+    const el = this.noticeEl, next = this.queue[0], ahead = this.found.length > 0 && (!small || !next || next.cls === 'area');
+    this.noticeT -= dt;
+    if (this.noticeOn && (this.noticeT <= 0 || (small && ahead && el.classList.contains('area')))) {
+      this.noticeOn = false; this.noticeT = 0; this.fade = small && this.found.length ? .2 : .7; // quickly when something waits for the spot
+      el.style.transitionDuration = `${this.fade}s`; el.classList.remove('on');
+    }
+    if (ahead && (!small || this.noticeT < -this.fade)) { for (const i of this.found) this.showItem(i); this.found.length = 0; }
+    if (!next || this.noticeT > -.7 || (small && this.items.childElementCount > 0)) return;
+    this.queue.shift();
+    el.className = `notice ${next.cls}`; el.style.transitionDuration = '';
+    el.replaceChildren(h('div', 'band'), lettering(next.title, 'notice-title', 20, 1), next.sub ? h('p', '', null, next.sub) : '', h('div', 'band low'));
+    void el.offsetWidth;
+    el.classList.add('on'); this.noticeOn = true; this.noticeT = this.reduced() ? next.time + .6 : next.time;
   }
 }
 export const loadoutIcon = (w: WeaponId | null): IconName => w ?? 'trocar';

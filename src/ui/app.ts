@@ -21,6 +21,7 @@ import { focus, Menus, type Screen, type UiSound } from './menu/nav';
 import { optionsScreen } from './menu/options';
 import { pauseScreen } from './menu/pause';
 import { titleScreen } from './menu/title';
+import { backStep, inPhoneApp, wantsWorker } from './native';
 import { type Settings, SettingsStore } from './settings';
 import { openStore } from './storage';
 
@@ -172,13 +173,25 @@ export class App implements Ctx {
     // Browsers don't count gamepad buttons as permission to play sound.
     if (this.input.device === 'pad' && !this.told.has('som')) setTimeout(() => { if (!this.audio.running && !this.told.has('som') && this.input.device === 'pad') { this.told.add('som'); this.toast('Para ligar o som, clique na página ou aperte uma tecla.', 7); } }, 700);
   }
-  private fullscreen = document.fullscreenEnabled ? {
+  private fullscreen = window.desktop ? {
+    get: () => innerWidth >= screen.width && innerHeight >= screen.height,
+    set: () => window.desktop!.toggleFullscreen(),
+  } : document.fullscreenEnabled && !inPhoneApp(location) ? {
     get: () => !!document.fullscreenElement,
     set: (on: boolean) => {
       if (!on) { document.exitFullscreen().catch(() => {}); return; }
       this.root.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}); // turning the screen is only allowed on phones
     },
   } : null;
+
+  /** Only the desktop app has a window to close. */
+  private leave = window.desktop ? () => { this.save(false); window.desktop!.quit(); } : null;
+  /** The back button of the phone itself: does what Esc or B would do, without pretending to be a keyboard. */
+  systemBack(): boolean {
+    const step = backStep({ broken: this.fatalEl !== null || !this.game, listening: this.input.capturing, title: this.scene === 'title', depth: this.menus.all.length });
+    if (step === 'cancel') this.input.endCapture(null); else if (step === 'close') this.menus.back(); else if (step === 'pause') this.open('pause'); // refused while falling or sitting down, like Esc
+    return step !== 'leave';
+  }
 
   // ---- Ctx ----
   sound(s: UiSound) { this.audio.ui(s); }
@@ -224,7 +237,7 @@ export class App implements Ctx {
     this.menus.push(titleScreen(this, found.saved ? this.game.state : null, found.warning, {
       resume: () => this.play(this.game), fresh: () => this.play(this.parts.createGame(undefined, seed())),
       controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), credits: () => this.menus.push(creditsScreen(this)),
-      fullscreen: fs && (() => fs.set(!fs.get())),
+      fullscreen: fs && (() => fs.set(!fs.get())), leave: this.leave,
     }));
     document.getElementById('boot')?.remove();
   }
@@ -250,7 +263,7 @@ export class App implements Ctx {
     this.sound('ok');
     if (what === 'equipment') return this.equipment();
     this.save(false);
-    this.menus.push(pauseScreen(this, { equipment: () => this.equipment(), controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), quit: () => { this.save(false); this.toTitle(); } }, () => {}));
+    this.menus.push(pauseScreen(this, { equipment: () => this.equipment(), controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), quit: () => { this.save(false); this.toTitle(); }, leave: this.leave }, () => {}));
   }
   private equipment() { this.hints.mark('equipment'); this.menus.push(equipmentScreen(this, () => {})); }
   private options() { this.menus.push(optionsScreen(this, { fullscreen: this.fullscreen, replayHints: () => this.hints.replay() })); }
@@ -356,10 +369,10 @@ export class App implements Ctx {
   }
 }
 
-/** Offline play. Only on the real site: never in a frame, never over http, and nothing depends on it. */
+/** Offline play. Nothing depends on it. */
 function offline() {
   try {
-    if (location.protocol !== 'https:' || window.top !== window.self || !('serviceWorker' in navigator)) return;
+    if (!wantsWorker(location, window.top !== window.self, !!window.desktop) || !('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {}); });
   } catch { /* storage or workers blocked */ }
 }
@@ -367,6 +380,7 @@ function offline() {
 export function startApp(parts: Parts) {
   const app = new App(parts);
   (window as any).__game = { get game() { return app.game; }, get renderer() { return app.renderer; }, input: app.input, app };
+  window.systemBack = () => app.systemBack();
   offline();
   // Two frames, so the loading line is on screen before the heavy work starts.
   requestAnimationFrame(() => requestAnimationFrame(() => app.start()));

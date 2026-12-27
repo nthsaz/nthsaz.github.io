@@ -27,7 +27,7 @@
 .dry .load-flask { color: var(--fog); opacity: .75; }
 .load-gear { display: flex; align-items: flex-end; padding-left: .9rem; border-left: 1px solid rgb(238 242 236 / .4); }
 .load-ico .ico { width: 2.5rem; height: 2.5rem; } .load-ico.small .ico { width: 1.6rem; height: 1.6rem; color: var(--fog); }
-.load-text { display: grid; } .load-name { font: 500 1.02rem/1.25 var(--serif); opacity: 0; } .fresh .load-name { animation: name 6s; } @keyframes name { 0%, 85% { opacity: 1; } }
+.load-text { display: grid; } .load-name { font: 500 1.02rem/1.25 var(--serif); opacity: 0; } .fresh .load-name { animation: name 6s; } @keyframes name { 0%, 85% { opacity: 1; } } .hud:has(.boss.on) .load-name { visibility: hidden; }
 .load-grip { display: none; font-size: .78rem; color: var(--fog); } .both .load-grip { display: block; }
 
 .souls { right: calc(var(--sr) + var(--edge)); bottom: calc(var(--sb) + var(--edge)); display: flex; align-items: center; gap: .4rem; }

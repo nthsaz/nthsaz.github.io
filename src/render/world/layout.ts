@@ -2,6 +2,7 @@ import { type AreaId, BELLS, FLOORS, type Floor, GATES, LEVERS, PICKUPS, PROPS, 
 import { TAU, fbm3, hash, lerp, smooth } from '../core/math';
 import { type Baked, Builder, L, Part, type V3, box, prism, surf } from '../core/sculpt';
 import { isRamp, stepsOf, treadY } from './ground';
+import { farChunks } from './far';
 import * as S from './stone';
 
 /** Where everything stands. The world is cut into chunks that are baked one by one, nearest first. */
@@ -218,6 +219,6 @@ export function chunks(): Chunk[] {
       } });
     }
   }
-  return [...out, ...extras];
+  return [...out, ...extras, ...farChunks(piece)];
 }
 export type { V3 };

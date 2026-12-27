@@ -1,0 +1,86 @@
+import { ACESFilmicToneMapping, Frustum, Matrix4, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import type { ArmorId, GameEvent, GameState, ShieldId, WeaponId } from '../shared/types';
+import { PLAYER_START } from '../shared/world';
+import { Crowd } from './actors/crowd';
+import { Kits } from './actors/kits';
+import type { CameraRig, CreateRenderer, Quality, Renderer } from './api';
+import { FollowCamera } from './camera';
+import { type Globals, createGlobals } from './core/materials';
+import { clamp, damp } from './core/math';
+import { Post } from './core/post';
+import { type Sky, createSky } from './core/sky';
+import { createDetailTexture } from './core/textures';
+import { Fx } from './fx';
+import { Previews } from './preview';
+import { World } from './world/world';
+
+/** Largest drawing size per quality, as a multiple of CSS pixels, and a cap on total pixels. */
+const SCALE: Record<Quality, [number, number]> = { alta: [2, 3.4e6], media: [1.5, 2.1e6], baixa: [1.25, 0.95e6] };
+
+/** Everything whose size or shape depends on the quality level. */
+interface Set3 { q: Quality; scene: Scene; G: Globals; kits: Kits; world: World; crowd: Crowd; fx: Fx; sky: Sky; post: Post | null; prev: Previews | null }
+
+class Stage implements Renderer {
+  private readonly gl: WebGLRenderer; private s: Set3; private readonly follow = new FollowCamera(); private w = 1; private h = 1; private time = 0; private title = false; private titleOf: GameState | null = null; private titleSt: GameState | null = null;
+  private readonly frustum = new Frustum(); private readonly vp = new Matrix4(); private readonly was = new Vector3(1e9, 0, 0); private calls = 0; private tris = 0; private grey = 0; private white = 0; private hurt = 0; private smear = 0; private frame = 0; private gone = false;
+  private readonly cam = { shake: (k: number): void => this.follow.shake(k), punch: (k: number): void => { this.follow.punch(k); if (!this.follow.calm) this.smear = Math.max(this.smear, k); }, flash: (k: number): void => { this.white = Math.max(this.white, this.follow.calm ? k * 0.4 : k); } };
+
+  constructor(canvas: HTMLCanvasElement, q: Quality) {
+    this.gl = new WebGLRenderer({ canvas, antialias: q === 'baixa', alpha: false, stencil: false, powerPreference: 'high-performance' });
+    this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.info.autoReset = false; this.gl.toneMapping = ACESFilmicToneMapping; this.gl.setClearColor(0x0c161d, 1);
+    this.s = this.make(q); this.resize(canvas.clientWidth || 960, canvas.clientHeight || 540);
+  }
+  private make(q: Quality): Set3 {
+    const scene = new Scene(), max = this.gl.capabilities.getMaxAnisotropy(), G = createGlobals(createDetailTexture(q === 'alta' ? 512 : 256, Math.min(max, q === 'alta' ? 8 : q === 'media' ? 4 : 2))), kits = new Kits(q), world = new World(scene, G, kits, q);
+    scene.matrixWorldAutoUpdate = true; const sky = createSky(G, G.uMoonDir); scene.add(sky.mesh);
+    return { q, scene, G, kits, world, crowd: new Crowd(scene, kits, G, q), fx: new Fx(scene, G, kits, q, world), sky, post: q === 'baixa' ? null : new Post(this.gl, q), prev: null };
+  }
+  private drop(s: Set3): void { s.crowd.dispose(); s.fx.dispose(); s.world.dispose(); s.kits.dispose(); s.sky.dispose(); s.post?.dispose(); s.prev?.dispose(); s.G.uDet.value?.dispose(); this.gl.renderLists.dispose(); }
+
+  /** The wanderer before the first bell, dressed as in the save, wherever the save really is. */
+  private stage(st: GameState): GameState {
+    if (this.titleOf === st && this.titleSt) return this.titleSt; const p = st.player, x = PLAYER_START.x, z = 5.2; this.titleOf = st;
+    return this.titleSt = { ...st, area: 'adro', mode: 'playing', lockId: null, actors: [], hazards: [], echoMark: null, boss: null, player: { ...p, x, y: 0, z, px: x, py: 0, pz: z, yaw: 0, pyaw: 0, speed: 0, hitT: 99, action: { kind: 'idle', t: 0, dur: 1, move: null, charge: 0 } } };
+  }
+
+  render(state: GameState, rig: CameraRig, alpha: number, dt: number): void {
+    if (this.gone) return;
+    const { gl, s, follow } = this, st = this.title ? this.stage(state) : state, p = st.player, k = clamp(alpha, 0, 1); this.time += dt; this.frame++; dt = Math.min(dt, 0.1);
+    const px = p.px + (p.x - p.px) * k, pz = p.pz + (p.z - p.pz) * k;
+    if (Math.hypot(px - this.was.x, pz - this.was.z) > 9) { s.world.prepare(px, pz, s.q === 'baixa' ? 26 : 46); s.world.cut(); s.fx.cut(); follow.cut(); }
+    this.was.set(px, 0, pz);
+    s.crowd.update(st, this.time, dt, k, this.frustum, follow.cam.position.x, follow.cam.position.z);
+    const me = s.crowd.player; if (!me) return;
+    const foe = st.lockId !== null ? s.crowd.views.get(st.lockId) ?? null : null;
+    if (this.title) follow.title(this.time, me.pos.x, me.pos.z); else follow.update(st, rig, me, foe && foe.gone === 0 ? foe : null, dt);
+    const c = follow.cam, a = s.world.air; s.world.update(st, this.time, dt, me.pos.x, me.pos.y, me.pos.z, c.position.x, c.position.z);
+    s.fx.update(st, s.crowd, this.time, dt, k, c.position.x, c.position.z); s.sky.params.copy(a.now.sky);
+    this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    // the image itself reacts: colour drains with life, a blow whitens and smears for an instant
+    const hp = p.hp / Math.max(1, p.maxHp), dead = p.action.kind === 'dead'; this.grey = damp(this.grey, dead ? 0.75 : hp < 0.3 ? 0.32 * (1 - hp / 0.3) : 0, dead ? 1.4 : 3, dt); this.white = Math.max(0, this.white - dt * 0.45); this.smear = Math.max(0, this.smear - dt * 6); this.hurt = damp(this.hurt, hp < 0.3 && !dead ? 0.35 : 0, 3, dt);
+    gl.info.reset();
+    if (s.post) { const o = s.post, m = a.now; o.fx.set(this.smear * 0.9, this.grey, this.white, 1 + this.hurt); o.lift.set(m.lift.r, m.lift.g, m.lift.b); o.tint.set(m.tint.r, m.tint.g, m.tint.b); o.bloom.strength = m.bloom; gl.setRenderTarget(o.target); gl.clear(); gl.render(s.scene, c); o.render(m.exposure, this.time); }
+    else { gl.toneMappingExposure = a.now.exposure * (1 + this.white * 3); gl.setRenderTarget(null); gl.render(s.scene, c); }
+    this.calls = gl.info.render.calls; this.tris = gl.info.render.triangles;
+    // whatever is still unbuilt is made a piece at a time, away from fights
+    if (this.frame > 2 && !st.boss) { if (this.frame & 1 ? !s.kits.work() : true) s.world.work(me.pos.x, me.pos.z); }
+  }
+  onEvents(events: GameEvent[], state: GameState): void { if (!this.gone && !this.title) this.s.fx.onEvents(events, state, this.s.crowd, this.cam); }
+
+  resize(w: number, h: number): void {
+    this.w = Math.max(1, w); this.h = Math.max(1, h); const [max, cap] = SCALE[this.s.q], dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, r = Math.min(dpr, max, Math.sqrt(cap / (this.w * this.h)));
+    this.gl.setPixelRatio(Math.max(0.5, r)); this.gl.setSize(this.w, this.h, false); const el = this.gl.domElement; this.s.post?.setSize(el.width, el.height); this.follow.resize(this.w / this.h);
+  }
+  setQuality(q: Quality): void { if (q === this.s.q) return; this.drop(this.s); this.s = this.make(q); this.was.x = 1e9; this.resize(this.w, this.h); }
+  setReducedMotion(on: boolean): void { this.follow.calm = on; }
+  setTitleMode(on: boolean): void { if (on !== this.title) { this.title = on; this.titleOf = this.titleSt = null; this.was.x = 1e9; } }
+  project(x: number, y: number, z: number): { x: number; y: number } | null {
+    const e = this.follow.cam.matrixWorldInverse.elements, d = -(e[2] * x + e[6] * y + e[10] * z + e[14]); if (d < 0.05) return null;
+    P3.set(x, y, z).project(this.follow.cam); return { x: (P3.x + 1) * 0.5 * this.w, y: (1 - P3.y) * 0.5 * this.h };
+  }
+  drawItemPreview(canvas: HTMLCanvasElement, item: { weapon?: WeaponId; shield?: ShieldId; armor?: ArmorId }, time: number): void { if (!this.gone) (this.s.prev ??= new Previews(this.gl, this.s.G, this.s.kits, this.s.q)).draw(canvas, item, time); }
+  stats(): { calls: number; triangles: number } { return { calls: this.calls, triangles: this.tris }; }
+  dispose(): void { if (this.gone) return; this.gone = true; this.drop(this.s); this.gl.dispose(); }
+}
+const P3 = new Vector3();
+export const createRenderer: CreateRenderer = (canvas, quality) => new Stage(canvas, quality);
