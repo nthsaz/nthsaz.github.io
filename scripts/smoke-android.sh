@@ -26,5 +26,5 @@ adb shell input keyevent KEYCODE_ENTER; sleep 20; alive 'new journey'; picture a
 adb shell input touchscreen swipe $((w * 16 / 100)) $((h * 70 / 100)) $((w * 16 / 100)) $((h * 45 / 100)) 6000; sleep 4; alive 'walking'; picture android-3-andar
 adb shell input keyevent KEYCODE_BACK; sleep 5; alive 'back button'; picture android-4-voltar
 cmp -s "$out/android-2-jornada.png" "$out/android-3-andar.png" && fail 'nothing moved'
-adb logcat -d | grep -E 'FATAL EXCEPTION|ANR in' && fail 'the system reported a crash'
+adb logcat -d | grep -E "Process: $app|ANR in $app|Killing [0-9]+:$app" && fail 'the system stopped the game'
 echo "::notice title=Android::title $size bytes, screen ${w}x$h, $(adb shell dumpsys package com.google.android.webview | grep -m1 versionName | tr -d ' ')"

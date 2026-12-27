@@ -24,7 +24,7 @@ report.math = await run(`(() => { const gl = document.createElement('canvas').ge
   return { revConst: ask('vec4(smoothstep(1.,0.,.25), smoothstep(.9,.1,.3), smoothstep(0.0009,0.00002,0.0005), 1.)'), revUniform: ask('vec4(smoothstep(1.,0.,u), smoothstep(.9,.1,u), smoothstep(0.0009,0.00002,u*.002), 1.)'), ubyte: ask('v', [51, 102, 153, 0]), none: ask('v'), pow0: ask('vec4(pow(u-.25,2.5), pow(u-.25,160.), exp(-8.*u), 1.)') }; })()`);
 console.log('math', JSON.stringify(report.math));
 // each part of the light on its own
-const PARTS = { surf: 'vSurf.xyz', glow: 'vSurf.www', tint: 'vTint.rgb', ao: 'vTint.aaa', det: 'det.rgb', detA: 'det.aaa', albedo: 'diffuseColor.rgb', rough: 'vec3( roughnessFactor )', metal: 'vec3( metalnessFactor )', normal: 'normal * 0.5 + 0.5',
+const PARTS = { dfg: 'vec3( material.dfg, 0.0 )', essInv: 'vec3( 1.0 / max( 1e-4, material.dfg.x + material.dfg.y ) * 0.1 )', directDiffuse: 'reflectedLight.directDiffuse', directSpecular: 'reflectedLight.directSpecular', indirectDiffuse: 'reflectedLight.indirectDiffuse', indirectSpecular: 'reflectedLight.indirectSpecular', emissive: 'totalEmissiveRadiance', albedo: 'diffuseColor.rgb', shadowless: 'vec3( material.roughness )', surf: 'vSurf.xyz', glow: 'vSurf.www', tint: 'vTint.rgb', ao: 'vTint.aaa', det: 'det.rgb', detA: 'det.aaa', albedo: 'diffuseColor.rgb', rough: 'vec3( roughnessFactor )', metal: 'vec3( metalnessFactor )', normal: 'normal * 0.5 + 0.5',
   directDiffuse: 'reflectedLight.directDiffuse', indirectDiffuse: 'reflectedLight.indirectDiffuse', directSpecular: 'reflectedLight.directSpecular', indirectSpecular: 'reflectedLight.indirectSpecular', emissive: 'totalEmissiveRadiance', outgoing: 'outgoingLight', fog: 'vec3( fogAmount( vWp, cameraPosition ) )', dist: 'vec3( length( vWp - cameraPosition ) * 0.02 )', curv: 'vec3( fwidth( vViewPosition.x ) * 20.0 )' };
 await run(`(() => { const R = __game.renderer, S = R.s, st = __game.game.state, rig = __game.app.camera.rig; R.resize(480, 216);
   window.draw = () => { R.render(st, rig, 0, 1 / 60); const c = document.createElement('canvas'); c.width = 480; c.height = 216; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(R.gl.domElement, 0, 0, 480, 216);
@@ -34,8 +34,7 @@ await run(`(() => { const R = __game.renderer, S = R.s, st = __game.game.state, 
   window.part = (name, glsl) => { for (const [m, f, k] of old) { m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace(/}\\s*$/, 'gl_FragColor = vec4( ' + glsl + ', 1.0 ); }'); }; m.customProgramCacheKey = () => k.call(m) + name; m.needsUpdate = true; } };
   window.whole = () => { for (const [m, f, k] of old) { m.onBeforeCompile = f; m.customProgramCacheKey = k; m.needsUpdate = true; } }; return ubers.length; })()`);
 const look = async (name, before = '', after = '') => { const r = await run(`(() => { const R = __game.renderer, S = R.s; ${before}; let r; try { r = draw(); } finally { ${after}; } return r; })()`); if (r?.jpg) { writeFileSync(`${out}/diag-${name}.jpg`, Buffer.from(r.jpg.split(',')[1], 'base64')); delete r.jpg; } report[name] = r; console.log(name, JSON.stringify(r)); };
-await look('0-tudo'); await look('0-de-novo');
-await look('1-sem-ambiente', 'S.G.uAmb.value = 0', 'S.G.uAmb.value = 1');
+await look('0-tudo');
 await look('1-sem-luzes', 'window.L = []; S.scene.traverse(o => { if (o.isLight) { L.push([o, o.visible]); o.visible = false; } })', 'for (const [o, v] of L) o.visible = v');
 await look('1-sem-brilho', 'window.B = ubers.map(m => [m, m.u.uGlow.value]); for (const m of ubers) m.u.uGlow.value = 0', 'for (const [m, v] of B) m.u.uGlow.value = v');
 await look('1-sem-nevoa', 'window.F = S.G.uFog.value.w; S.G.uFog.value.w = 0', 'S.G.uFog.value.w = F');
