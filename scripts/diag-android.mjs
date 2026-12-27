@@ -33,13 +33,15 @@ await run(`(() => { const R = __game.renderer, S = R.s, st = __game.game.state, 
   const all = new Set(); S.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if (m.u?.uRim) all.add(m); }); window.ubers = [...all]; window.old = ubers.map(m => [m, m.onBeforeCompile, m.customProgramCacheKey]);
   window.part = (name, glsl) => { for (const [m, f, k] of old) { m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace(/}\\s*$/, 'gl_FragColor = vec4( ' + glsl + ', 1.0 ); }'); }; m.customProgramCacheKey = () => k.call(m) + name; m.needsUpdate = true; } };
   window.whole = () => { for (const [m, f, k] of old) { m.onBeforeCompile = f; m.customProgramCacheKey = k; m.needsUpdate = true; } }; return ubers.length; })()`);
-const look = async (name, before = '', after = '') => { const r = await run(`(() => { const R = __game.renderer, S = R.s; ${before}; let r; try { r = draw(); } finally { ${after}; } return r; })()`); if (r?.jpg) { writeFileSync(`${out}/diag-${name}.jpg`, Buffer.from(r.jpg.split(',')[1], 'base64')); delete r.jpg; } report[name] = r; console.log(name, JSON.stringify(r)); };
-await look('0-tudo');
-await look('1-sem-luzes', 'window.L = []; S.scene.traverse(o => { if (o.isLight) { L.push([o, o.visible]); o.visible = false; } })', 'for (const [o, v] of L) o.visible = v');
-await look('1-sem-brilho', 'window.B = ubers.map(m => [m, m.u.uGlow.value]); for (const m of ubers) m.u.uGlow.value = 0', 'for (const [m, v] of B) m.u.uGlow.value = v');
-await look('1-sem-nevoa', 'window.F = S.G.uFog.value.w; S.G.uFog.value.w = 0', 'S.G.uFog.value.w = F');
-await look('1-sem-pos', 'window.P = S.post; S.post = null', 'S.post = P');
-await run('__game.renderer.s.post0 = __game.renderer.s.post; __game.renderer.s.post = null; 1');
-for (const [name, glsl] of Object.entries(PARTS)) await look('2-' + name, `part('${name}', '${glsl}')`);
+const look = async (name, before = '', after = '') => { const r = await run(`(() => { const R = __game.renderer, S = R.s; ${before}; let r, first, again = 0; try { let t = performance.now(); r = draw(); first = performance.now() - t; if (first < 9000) { t = performance.now(); r = draw(); again = performance.now() - t; } } finally { ${after}; } r.ms = [Math.round(first), Math.round(again)]; return r; })()`); if (r?.jpg) { writeFileSync(`${out}/diag-${name}.jpg`, Buffer.from(r.jpg.split(',')[1], 'base64')); delete r.jpg; } report[name] = r; console.log(name, JSON.stringify(r)); };
+// the same picture with one thing changed at a time in the step that places the vertices
+await run(`window.vary = (name, fn) => { for (const [m, f, k] of old) { m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); if (fn) { const was = sh.vertexShader; sh.vertexShader = fn(was, sh); } }; m.customProgramCacheKey = () => k.call(m) + name; m.needsUpdate = true; } }; 1`);
+await look('sem-tabela', `vary('a', s => s.replace(/vLayer = LP\\[[^;]*;/, 'vLayer = vec4( 1.0, 0.8, 1.0, 0.6 );'))`);
+await look('indice-fixo', `vary('b', s => s.replace(/vLayer = LP\\[[^;]*;/, 'vLayer = LP[ 4 ];'))`);
+await look('tabela-uniforme', `vary('c', (s, sh) => s.replace(/const vec4 LP\\[16\\] = vec4\\[16\\]\\(([\\s\\S]*?)\\);/, (all, body) => { const V = S.G.uFoot.value.constructor; sh.uniforms.LP = { value: [...body.matchAll(/vec4\\(([^)]*)\\)/g)].map(m => new V(...m[1].split(',').map(Number))) }; return 'uniform vec4 LP[16];'; }))`);
+await look('como-esta', `vary('', null)`);
+await look('sem-espelho', `window.K = S.mirror; S.mirror = null; S.G.uMirrorAt.value.set(0, 0)`, 'S.mirror = K');
+await look('sem-grama', `window.I = []; S.scene.traverse(o => { if (o.isInstancedMesh) { I.push([o, o.layers.mask]); o.layers.mask = 0; } })`, 'for (const [o, v] of I) o.layers.mask = v');
+await look('sem-pos', 'window.P = S.post; S.post = null', 'S.post = P');
 writeFileSync(`${out}/diag.json`, JSON.stringify(report, null, 1));
 ws.onclose = null; ws.close(); process.exit(0);
