@@ -6,11 +6,8 @@ import { SENSIBLE, duel, saveFor } from '../src/sim/testkit/duel';
 import type { Result } from '../src/sim/testkit/duel';
 import { alone, foe, keys } from '../src/sim/testkit/kit';
 import type { Keys, Rig } from '../src/sim/testkit/kit';
-import { adopt, pending } from '../src/sim/testkit/recommended';
 
 const KINDS: BossKind[] = ['coveiro', 'abadessa', 'rei_badalo'];
-const left = pending();
-adopt();
 const many = (n: number, f: (seed: number) => Result) => Array.from({ length: n }, (_, i) => f(i + 1));
 const wins = (rs: Result[]) => rs.filter(r => r.won).length;
 const median = (xs: number[]) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -32,7 +29,7 @@ const runner = (k: BossKind) => {
   };
 };
 
-describe(`bosses with the numbers of testkit/recommended.ts (${left.length} still to be copied into shared/content)`, { timeout: 60_000 }, () => {
+describe('bosses', { timeout: 60_000 }, () => {
   test.each(KINDS)('%s: whoever dodges and punishes wins, in one to three minutes', k => {
     const rs = many(16, s => duel(k, SENSIBLE[k], s)), t = rs.filter(r => r.won).map(r => r.seconds);
     expect(wins(rs)).toBeGreaterThanOrEqual(13);
@@ -79,7 +76,7 @@ describe(`bosses with the numbers of testkit/recommended.ts (${left.length} stil
   });
 });
 
-describe('ordinary foes with the same numbers', { timeout: 60_000 }, () => {
+describe('ordinary foes', { timeout: 60_000 }, () => {
   /** A fresh character against a group that is already awake. Share of health lost, 1 or more when it died. */
   const brawl = (kinds: EnemyKind[], seed: number, play: 'bot' | 'mash' | 'still') => {
     const r = alone(4, 12, 0, undefined, seed), st = r.sim.state, p = st.player, bot = new Bot(r.game, COMPETENT, seed * 17);

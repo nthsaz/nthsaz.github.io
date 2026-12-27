@@ -44,5 +44,5 @@ export function bossDown(sim: Sim, kind: BossKind): void {
   emit(sim, { type: 'bossDead', kind, name });
   if (reward.weapon) giveItem(sim, { type: 'weapon', id: reward.weapon });
   if (reward.charm) giveItem(sim, { type: 'charm', id: reward.charm });
-  if (kind === 'rei_badalo') { p.won = true; sim.endT = ENDING; }
+  if (kind === 'rei_badalo') sim.endT = ENDING;
 }

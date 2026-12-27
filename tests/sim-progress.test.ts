@@ -95,7 +95,7 @@ describe('bells', () => {
     s.player.hp = 5; p(r).flasks = 0; s.stamina = 3;
     expect(of(use(r), 'rest').map(e => e.name)).toEqual(['Sino do Adro']);
     expect(s.mode).toBe('resting');
-    expect(s.player.action.kind).toBe('rest');
+    expect(s.player).toMatchObject({ speed: 0, action: { kind: 'rest' } });
     expect(s.player.hp).toBe(s.player.maxHp);
     expect(p(r).flasks).toBe(3);
     expect(s.actors.length).toBe(SPAWNS.length + 3);

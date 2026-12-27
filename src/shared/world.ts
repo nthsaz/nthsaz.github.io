@@ -57,7 +57,7 @@ export const PICKUPS: { id: string; x: number; z: number; item: ItemRef }[] = [
   { id: 'p_raiz', x: 19, z: -38, item: { type: 'charm', id: 'raiz' } }, { id: 'p_fr1', x: 36, z: -59, item: { type: 'flask' } }, { id: 'p_br1', x: 18, z: -74, item: { type: 'bronze', n: 2 } },
   { id: 'p_torre', x: 35, z: -180, item: { type: 'shield', id: 'escudo_torre' } }, { id: 'p_arnes', x: 35, z: -167, item: { type: 'armor', id: 'cavaleiro' } },
   { id: 'p_martelo', x: -34, z: -181, item: { type: 'weapon', id: 'martelo' } }, { id: 'p_br2', x: -12.4, z: -196, item: { type: 'bronze', n: 3 } }, { id: 'p_fr2', x: 12.4, z: -196, item: { type: 'flask' } },
-  { id: 'p_sineiro', x: 31, z: -293, item: { type: 'armor', id: 'sineiro' } }, { id: 'p_br3', x: 31, z: -303, item: { type: 'bronze', n: 5 } }, { id: 'p_fr3', x: 13, z: -278, item: { type: 'flask' } },
+  { id: 'p_sineiro', x: 31, z: -293, item: { type: 'armor', id: 'sineiro' } }, { id: 'p_br3', x: 31, z: -303, item: { type: 'bronze', n: 5 } }, { id: 'p_badalo', x: 29.5, z: -298, item: { type: 'charm', id: 'badalo' } }, { id: 'p_fr3', x: 13, z: -278, item: { type: 'flask' } },
 ];
 function buildProps(): Prop[] {
   const out: Prop[] = [], r = rng(7741);

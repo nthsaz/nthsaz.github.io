@@ -18,7 +18,7 @@ export const SHORT: Goal[] = [bell('adro'), bell('tumulos'), boss('nevoa1'), bel
 export const THOROUGH: Goal[] = [
   bell('adro'), item('p_lamina'), item('p_manto'), item('p_raiz'), item('p_lanca'), bell('tumulos'), item('p_br1'), item('p_espadao'), item('p_fr1'), bell('tumulos'), boss('nevoa1'),
   bell('nave'), item('p_torre'), item('p_arnes'), bell('nave'), item('p_martelo'), lever, bell('nave'), item('p_br2'), item('p_fr2'), bell('nave'), boss('nevoa2'),
-  bell('terraco'), item('p_fr3'), item('p_sineiro'), item('p_br3'), bell('terraco'), boss('nevoa3'),
+  bell('terraco'), item('p_fr3'), item('p_sineiro'), item('p_badalo'), item('p_br3'), bell('terraco'), boss('nevoa3'),
 ];
 export interface Diary { at: number; what: string; level: number; deaths: number }
 

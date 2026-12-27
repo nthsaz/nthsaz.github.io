@@ -6,9 +6,9 @@ import { CHAINS } from '../src/sim/behavior';
 import { movesOf } from '../src/sim/brain';
 import { dist } from '../src/sim/math';
 import { commitAt } from '../src/sim/swing';
-import { SENSIBLE, duel, saveFor } from '../src/sim/testkit/duel';
+import { SENSIBLE, saveFor } from '../src/sim/testkit/duel';
 import { of, order, rig, run, tap, until } from '../src/sim/testkit/kit';
-import type { Keys, Rig } from '../src/sim/testkit/kit';
+import type { Rig } from '../src/sim/testkit/kit';
 
 const KINDS: BossKind[] = ['coveiro', 'abadessa', 'rei_badalo'];
 const bossOf = (r: Rig, k: BossKind) => r.sim.foes.find(f => f.boss === k)!;
@@ -156,9 +156,10 @@ describe('the end of a fight', () => {
   });
   test('after the last one the bell tolls, and the player may stay', () => {
     const { r } = win('rei_badalo'), st = r.sim.state;
-    expect(st.progress.won).toBe(true);
     expect(st.mode).toBe('playing');
+    expect(st.progress.won).toBe(false);
     const e = until(r, () => st.mode === 'victory', {}, 6);
+    expect(st.progress.won).toBe(true);
     expect(of(e, 'victory').length).toBe(1);
     const z = st.player.z;
     run(r, .5, { mz: 1 });
@@ -168,6 +169,16 @@ describe('the end of a fight', () => {
     expect(of(run(r, 10), 'victory').length).toBe(0);
     st.player.hp = 0; run(r, 1 / 60);
     expect(r.game.command({ type: 'respawn' })).toBe(true);
+  });
+  test('leaving between the last blow and the ending does not lose it, and it plays only once', () => {
+    const { r } = win('rei_badalo');
+    run(r, 1);
+    const again = rig(r.game.serialize());
+    expect(of(run(again, 3), 'victory').length).toBe(1);
+    expect(again.sim.state.mode).toBe('victory');
+    const later = rig(again.game.serialize());
+    expect(of(run(later, 6), 'victory').length).toBe(0);
+    expect(later.sim.state).toMatchObject({ mode: 'playing', progress: { won: true } });
   });
   test('no stray button cuts the ending short; going back to a bell closes it too', () => {
     const { r } = win('rei_badalo'), st = r.sim.state;
@@ -212,16 +223,5 @@ describe('losing, and the echo', () => {
   });
   test('bells stand outside the arenas, so nobody respawns into a fight', () => {
     for (const b of BELLS) for (const k of KINDS) expect(dist(b, BOSS_SPAWNS[k])).toBeGreaterThan(20);
-  });
-});
-
-// sim-balance.test.ts measures the recommended numbers. This holds for whichever are in shared/content now.
-describe('with the numbers in shared/content as they are', { timeout: 60_000 }, () => {
-  const five = (k: BossKind, play?: () => Keys) => [1, 2, 3, 4, 5].map(s => duel(k, SENSIBLE[k], s, { play }));
-  test.each(KINDS)('%s falls to a competent player and kills one who stands still', k => {
-    const fights = five(k);
-    expect(fights.filter(r => r.won).length).toBeGreaterThanOrEqual(4);
-    for (const r of fights) expect(r.seconds).toBeGreaterThan(20);
-    for (const r of five(k, () => ({}))) { expect(r.won).toBe(false); expect(r.hpLeft).toBe(0); expect(r.seconds).toBeLessThan(60); }
   });
 });

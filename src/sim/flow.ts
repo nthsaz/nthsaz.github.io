@@ -40,6 +40,7 @@ export function rest(sim: Sim, bell: Bell): void {
   sim.state.progress.lastBell = bell.id;
   renew(sim);
   sim.hero = newHero(a);
+  a.speed = a.moveDir = 0;
   setAction(a, 'rest');
   setMode(sim, 'resting');
   emit(sim, { type: 'rest', name: bell.name });

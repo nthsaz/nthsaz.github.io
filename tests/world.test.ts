@@ -10,3 +10,6 @@ test('floors meet at the same height going north', () => {
   for (const a of FLOORS) for (const b of FLOORS)
     if (a !== b && a.z0 === b.z1 && Math.max(a.x0, b.x0) < Math.min(a.x1, b.x1)) expect(b.y0, `${a.id}->${b.id}`).toBe(a.y1);
 });
+test('the charm that feeds the echo is found before the last fight, not after it', () => {
+  expect(PICKUPS.some(p => p.item.type === 'charm' && p.item.id === 'badalo')).toBe(true);
+});

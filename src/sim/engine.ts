@@ -29,7 +29,9 @@ export function createSim(save?: string, seed?: number): Sim {
   const sim: Sim = {
     state, rng: new Rng(seed !== undefined && Number.isFinite(seed) ? seed : data?.rng ?? 20260101), events: [], nextId: 2,
     hero: newHero(player), foes: [], echo: null, tape: newTape(at.x, at.z), hazards: new Map(), slain: new Set(data?.slain),
-    barriers: [], noise: 0, groupCd: 0, endT: 0, announced: '',
+    barriers: [], noise: 0, groupCd: 0, announced: '',
+    // Whoever left between the last blow and the ending still gets to see it.
+    endT: progress.bossesDead.includes('rei_badalo') && !progress.won ? 1.5 : 0,
   };
   dress(sim);
   player.hp = Math.min(data?.hp ?? Infinity, player.maxHp); player.poise = player.maxPoise;
@@ -67,7 +69,7 @@ export function step(sim: Sim, input: InputFrame): void {
   record(sim);
   announceArea(sim);
   updateInteract(sim);
-  if (sim.endT > 0 && (sim.endT -= DT) <= 0) { sim.endT = 0; setMode(sim, 'victory'); emit(sim, { type: 'victory' }); }
+  if (sim.endT > 0 && (sim.endT -= DT) <= 0) { sim.endT = 0; st.progress.won = true; setMode(sim, 'victory'); emit(sim, { type: 'victory' }); }
 }
 /** One tick with nothing pressed. */
 export const idle = (sim: Sim): void => step(sim, EMPTY_INPUT);

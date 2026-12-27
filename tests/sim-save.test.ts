@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Command, Game } from '../src/shared/types';
-import { floorAt } from '../src/shared/world';
+import { PICKUPS, floorAt } from '../src/shared/world';
 import { startFight } from '../src/sim/bosses';
 import { moveHero } from '../src/sim/flow';
 import { createGame } from '../src/sim/index';
@@ -54,7 +54,7 @@ describe('saving', () => {
     expect(s.player.z).toBeCloseTo(st.player.z, 6);
     expect(s.actors.length).toBe(st.actors.filter(a => a.action.kind !== 'dead').length);
     expect(s.closedGates).toEqual(st.closedGates);
-    expect(s.pickups.length).toBe(14);
+    expect(s.pickups.length).toBe(PICKUPS.length - 1);
     expect(b.serialize()).toBe(r.game.serialize());
   });
   test('saved while dead it wakes at the bell; saved inside a fight, before the fog', () => {

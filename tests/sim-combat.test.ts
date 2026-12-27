@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { ARMORS, ENEMIES, SHIELDS, WEAPONS, weaponDamage } from '../src/shared/content';
 import type { WeaponId } from '../src/shared/types';
+import { setAction } from '../src/sim/actor';
+import { walled } from '../src/sim/collision';
 import { dress } from '../src/sim/gear';
+import { yawOf } from '../src/sim/math';
 import { CRIT, HERO, LOAD, STAMINA } from '../src/sim/tuning';
 import { alone, foe, of, order, run, tap, until } from '../src/sim/testkit/kit';
 import type { Rig } from '../src/sim/testkit/kit';
@@ -334,7 +337,9 @@ describe('walls', () => {
     run(r, .1);
     expect(r.sim.state.prompt).toBeNull();
     setAction(f.a, 'idle'); f.held = 0; f.mode = 'fight'; f.a.aggro = true; f.cd = 0;
+    const between = () => walled(f.a.x, f.a.z, hero(r).x, hero(r).z, r.sim.barriers);
+    expect(between()).toBe(true);
     until(r, () => f.a.action.kind === 'attack', {}, 5);
-    expect(f.a.x).toBeGreaterThan(-14);
+    expect(between()).toBe(false);
   });
 });
