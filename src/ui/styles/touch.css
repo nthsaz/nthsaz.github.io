@@ -1,0 +1,31 @@
+.touch { display: none; pointer-events: none; }
+.touch.on { display: block; pointer-events: auto; touch-action: none; }
+.touch::before { content: ""; position: absolute; inset: 0; } /* the camera area */
+
+.stick { --d: calc(112px * var(--tk)); position: absolute; left: calc(var(--sl) + 104px * var(--tk)); top: calc(100% - var(--sb) - 104px * var(--tk)); width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 50%; border: 2px solid rgb(238 242 236 / .34); background: rgb(11 17 19 / .22); pointer-events: none; }
+.stick.live { left: 0; top: 0; border-color: rgb(238 242 236 / .62); background: rgb(11 17 19 / .34); }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%; background: rgb(238 242 236 / .34); border: 1.5px solid rgb(238 242 236 / .6); }
+.live .stick-knob { background: rgb(238 242 236 / .55); }
+.stick-run { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); opacity: 0; color: var(--moon); } .stick-run .ico { width: 24px; height: 24px; display: block; }
+.live .stick-run { opacity: .45; } .run .stick-run { opacity: 1; color: var(--warm); } .run { border-color: var(--warm) !important; }
+
+.tb { --s: 52; --x: 0; --y: 0; position: absolute; right: calc(var(--sr) + var(--x) * 1px * var(--tk)); bottom: calc(var(--sb) + var(--y) * 1px * var(--tk)); width: calc(var(--s) * 1px * var(--tk)); height: calc(var(--s) * 1px * var(--tk)); display: grid; place-items: center; border-radius: 50%; color: var(--moon); background: rgb(11 17 19 / .46); border: 1.5px solid rgb(238 242 236 / .5); }
+.tb::after { content: ""; position: absolute; inset: min(-4px, (var(--s) * var(--tk) - 44) * .5px); border-radius: 50%; } /* a little forgiveness around the edge, never under 44px in all */
+.tb .ico { width: 54%; height: 54%; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .7)); pointer-events: none; }
+.tb.down { background: rgb(255 196 107 / .42); border-color: var(--warm); transform: scale(.94); }
+.tb.lit { border-color: var(--warm); color: var(--warm); }
+.tb-light { --s: 78; --x: 20; --y: 22; background: rgb(11 17 19 / .56); border-width: 2px; border-color: rgb(238 242 236 / .7); }
+.tb-dodge { --s: 62; --x: 108; --y: 12; } .tb-heavy { --s: 62; --x: 14; --y: 110; } .tb-block { --s: 60; --x: 92; --y: 88; }
+.tb-parry { --x: 164; --y: 72; } .tb-heal { --x: 182; --y: 12; color: var(--warm); } .tb-lock { --s: 50; --x: 86; --y: 160; }
+.tb-swapWeapon { --s: 46; --x: 18; --y: 184; } .tb-twoHand { --s: 46; --x: 150; --y: 134; }
+.tb-equipment, .tb-pause { --s: 46; top: calc(var(--st) + var(--edge)); bottom: auto; background: rgb(11 17 19 / .36); } .tb-pause { --x: 14; } .tb-equipment { --x: 68; }
+.tb-count { position: absolute; right: -2px; bottom: -4px; min-width: 1.35em; padding: 0 .3em; border-radius: 1em; font: 600 calc(14px * var(--tk))/1.4 var(--sans); text-align: center; background: var(--ink); border: 1px solid rgb(238 242 236 / .5); color: var(--moon); }
+.tb-interact { --x: 246; --y: 16; width: auto; min-height: 48px; height: calc(50px * var(--tk)); max-width: 46vw; padding: 0 1.1rem 0 .7rem; display: flex; align-items: center; gap: .5rem; border-radius: 0; background: rgb(11 17 19 / .86); border: solid var(--warm); border-width: 3px 0 1px; }
+.tb-interact::after { border-radius: 0; inset: -8px; } .tb-interact .ico { width: 1.6rem; height: 1.6rem; color: var(--warm); } .tb-label { font: 500 1.08rem/1.2 var(--serif); }
+.tb-interact.down { transform: none; background: rgb(90 68 34 / .95); }
+.tb-interact.off { display: none; }
+.portrait .tb-interact { --x: 14; --y: 250; max-width: 78vw; }
+
+.rotate { display: none; }
+.portrait[data-device="touch"].playing .rotate.on { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; inset: auto var(--edge) auto var(--edge); top: calc(var(--st) + var(--edge) + 7.4rem); padding: .35rem .35rem .4rem 1rem; background: rgb(11 17 19 / .9); border: solid var(--bronze); border-width: 2px 0 1px; pointer-events: auto; font-size: .95rem; animation: fade .3s; }
+.rotate .ico { width: 1.9rem; height: 1.9rem; color: var(--warm); } .rotate span { flex: 1 1 9rem; } .rotate button { min-width: 48px; min-height: 48px; padding: 0 .8rem; font: 500 1rem/1 var(--serif); color: var(--warm); }

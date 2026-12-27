@@ -1,0 +1,71 @@
+import type { Quality } from '../render/api';
+import { DEFAULT_KEYS, DEFAULT_PAD, type KeyMap, type PadMap } from './input/actions';
+import { copyKeys, copyPad, readKeys, readPad } from './input/bindings';
+import type { Store } from './storage';
+
+export type Bus = 'geral' | 'musica' | 'efeitos' | 'ambiente';
+export type PadGlyphs = 'auto' | 'letras' | 'posicao';
+export interface Settings {
+  quality: Quality;
+  volume: Record<Bus, number>;
+  mouseSens: number; padSens: number; touchSens: number;
+  invertY: boolean; deadLeft: number; deadRight: number;
+  autoCamera: boolean; camDistance: number;
+  vibration: boolean; reducedMotion: boolean;
+  textScale: number; touchScale: number; hints: boolean; padGlyphs: PadGlyphs;
+  keys: KeyMap; pad: PadMap;
+}
+
+const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export const defaults = (): Settings => ({
+  quality: coarse() ? 'media' : 'alta',
+  volume: { geral: .8, musica: .7, efeitos: .9, ambiente: .7 },
+  mouseSens: 1, padSens: 1, touchSens: 1, invertY: false, deadLeft: .14, deadRight: .12,
+  autoCamera: true, camDistance: 5, vibration: true, reducedMotion: calm(), textScale: 1, touchScale: 1, hints: true, padGlyphs: 'auto',
+  keys: copyKeys(DEFAULT_KEYS), pad: copyPad(DEFAULT_PAD),
+});
+
+/** [min, max, step] of every slider; also the limits applied to whatever was saved. */
+export const RANGES = {
+  volume: [0, 1, .05], mouseSens: [.2, 3, .1], padSens: [.3, 2.5, .1], touchSens: [.3, 2.5, .1],
+  deadLeft: [.04, .4, .02], deadRight: [.04, .4, .02], camDistance: [3.6, 7, .2], textScale: [.9, 1.5, .1], touchScale: [.8, 1.3, .05],
+} as const;
+
+export function readSettings(raw: unknown): Settings {
+  const d = defaults(), s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const num = (v: unknown, [lo, hi]: readonly [number, number, number], dflt: number) => typeof v === 'number' && v >= lo && v <= hi ? v : dflt;
+  const bool = (v: unknown, dflt: boolean) => typeof v === 'boolean' ? v : dflt;
+  const one = <T extends string>(v: unknown, of: readonly T[], dflt: T) => of.includes(v as T) ? v as T : dflt;
+  const volume = { ...d.volume };
+  for (const b of Object.keys(volume) as Bus[]) volume[b] = num(s.volume?.[b], RANGES.volume, volume[b]);
+  return {
+    quality: one(s.quality, ['baixa', 'media', 'alta'], d.quality), volume,
+    mouseSens: num(s.mouseSens, RANGES.mouseSens, 1), padSens: num(s.padSens, RANGES.padSens, 1), touchSens: num(s.touchSens, RANGES.touchSens, 1),
+    invertY: bool(s.invertY, false), deadLeft: num(s.deadLeft, RANGES.deadLeft, d.deadLeft), deadRight: num(s.deadRight, RANGES.deadRight, d.deadRight),
+    autoCamera: bool(s.autoCamera, true), camDistance: num(s.camDistance, RANGES.camDistance, d.camDistance),
+    vibration: bool(s.vibration, true), reducedMotion: bool(s.reducedMotion, d.reducedMotion),
+    textScale: num(s.textScale, RANGES.textScale, 1), touchScale: num(s.touchScale, RANGES.touchScale, 1), hints: bool(s.hints, true), padGlyphs: one(s.padGlyphs, ['auto', 'letras', 'posicao'], 'auto'),
+    keys: readKeys(s.keys), pad: readPad(s.pad),
+  };
+}
+
+/** Live settings: change them through `set`, listen with `on`. Saved on every change. */
+export class SettingsStore {
+  readonly value: Settings;
+  private listeners: ((s: Settings) => void)[] = [];
+  constructor(private store: Store) {
+    let raw: unknown = null;
+    try { raw = JSON.parse(store.get('opcoes') ?? 'null'); } catch { /* damaged: defaults */ }
+    this.value = readSettings(raw);
+  }
+  on(fn: (s: Settings) => void) { this.listeners.push(fn); fn(this.value); }
+  set(patch: Partial<Settings>) {
+    Object.assign(this.value, patch);
+    this.store.set('opcoes', JSON.stringify(this.value));
+    for (const fn of this.listeners) fn(this.value);
+  }
+  /** Back to defaults, except the controls: those have their own reset. */
+  reset() { const { keys, pad } = this.value; this.set({ ...defaults(), keys, pad }); }
+}

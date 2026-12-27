@@ -1,0 +1,374 @@
+import type { CreateRenderer, Renderer } from '../render/api';
+import type { Command, Game, GameEvent } from '../shared/types';
+import { GameAudio } from './audio';
+import { CameraController } from './camera';
+import { Cell, h, text, toggle } from './dom';
+import { Glyphs, learnKey, learnLayout } from './glyphs';
+import { Hints } from './hints';
+import { Hud, loadoutIcon } from './hud';
+import { icon } from './icons';
+import { type Device, Input } from './input/input';
+import { TouchControls } from './input/touch';
+import { FixedLoop } from './loop';
+import { bellScreen } from './menu/bell';
+import { controlsScreen } from './menu/controls';
+import { creditsScreen } from './menu/credits';
+import type { Ctx, LiveScreen } from './menu/ctx';
+import { deathScreen, victoryScreen } from './menu/ending';
+import { equipmentScreen } from './menu/equipment';
+import { logo } from './menu/logo';
+import { focus, Menus, type Screen, type UiSound } from './menu/nav';
+import { optionsScreen } from './menu/options';
+import { pauseScreen } from './menu/pause';
+import { titleScreen } from './menu/title';
+import { type Settings, SettingsStore } from './settings';
+import { openStore } from './storage';
+
+export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
+/** Not in the renderer contract; used when the renderer happens to offer it. */
+type Calmable = Renderer & { setReducedMotion?(on: boolean): void };
+
+const SAVE = 'jornada', AUTOSAVE = 20;
+const hasWebGL = () => {
+  try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; }
+};
+const seed = () => (Math.random() * 0x7fffffff) | 0;
+
+/** Ties the rules, the picture and everything the player touches together, and owns the clock. */
+export class App implements Ctx {
+  readonly settings: SettingsStore; readonly glyphs: Glyphs; readonly input: Input; readonly menus: Menus;
+  game!: Game; renderer: Renderer | null = null;
+  private store = openStore(); private root = document.documentElement;
+  private surface = document.getElementById('surface')!; private canvas!: HTMLCanvasElement;
+  private hud: Hud; private touch: TouchControls; private hints: Hints; private audio = new GameAudio();
+  private camera = new CameraController(); private loop = new FixedLoop();
+  private scene: 'title' | 'play' = 'title';
+  /** The bell, the fall and the ending: menus under which the world keeps moving. */
+  private overlay: Screen | null = null;
+  private timers: { t: number; fn(): void }[] = [];
+  private last = 0; private clock = 0; /** the first title screen was reached */ private up = false; private looping = false; private w = 1; private h = 1; private portrait = false; private dirty = 3;
+  private saveT = 0; private told = new Set<string>(); private fatalEl: HTMLElement | null = null; private quality = ''; private grabT = 0;
+  private toastEl = h('div', 'toast', { role: 'status' }); private toastT = 0; private toastText = text(this.toastEl); private toastOn = toggle(this.toastEl, 'on');
+  private grabOn: Cell<boolean>; private playing = toggle(this.root, 'playing');
+  private rotateOn: Cell<boolean>; private rotateT = 0; private upright = false;
+  private project = (x: number, y: number, z: number) => this.renderer?.project(x, y, z) ?? null;
+  private wake: { release(): Promise<void> } | null = null;
+
+  constructor(private parts: Parts) {
+    const ui = document.getElementById('ui')!;
+    this.settings = new SettingsStore(this.store);
+    const s = this.settings.value, touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.glyphs = new Glyphs(s);
+    this.glyphs.device = touchFirst ? 'touch' : 'keys';
+    this.root.dataset.device = this.glyphs.device;
+    this.input = new Input(this.surface, s, {
+      onAction: a => this.open(a), onDevice: d => this.device(d),
+      onNav: (n, repeat) => { if (!this.fatalEl) this.menus.nav(n, repeat); else if (n === 'ok') this.fatalEl.querySelector('button')!.click(); }, onScroll: dy => this.menus.scroll(dy),
+      onMenuKey: e => { learnKey(e); if (!this.fatalEl) this.menus.key(e, this.actionOf(e)); }, onGesture: () => this.gesture(),
+    }, touchFirst);
+    learnLayout();
+
+    this.hud = new Hud(ui, this.glyphs, () => s.reducedMotion);
+    this.touch = new TouchControls(ui, this.input, s);
+    this.hints = new Hints(ui, this.store, this.glyphs, () => s.hints);
+    const grab = h('div', 'toast grab', null, 'Clique na tela para olhar com o mouse');
+    this.grabOn = toggle(grab, 'on');
+    const rotate = h('div', 'rotate', null, icon('girar'), h('span', '', null, 'Deitado, o aparelho mostra mais do caminho.'), h('button', '', { type: 'button', click: () => { this.upright = true; } }, 'Jogar assim'));
+    this.rotateOn = toggle(rotate, 'on');
+    const host = h('div', 'menus');
+    ui.append(rotate, grab, host, this.toastEl);
+    this.menus = new Menus(host, { change: open => this.menuChange(open), sound: n => this.sound(n) });
+
+    document.addEventListener('visibilitychange', () => this.visible(!document.hidden));
+    window.addEventListener('pagehide', () => this.save(false));
+    window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && this.input.device === 'keys') this.open('pause'); }, 400));
+    new ResizeObserver(() => this.resize()).observe(this.surface);
+    this.settings.on(v => this.apply(v));
+  }
+
+  /** Builds the picture and shows the title. Separate from the constructor so a failure can be explained on screen. */
+  start() {
+    const found = this.load();
+    this.game = found.game;
+    if (!this.looping) { this.looping = true; this.last = performance.now(); requestAnimationFrame(this.frame); }
+    if (!this.buildRenderer()) return;
+    this.toTitle(found); this.up = true;
+  }
+
+  // ---- the picture ----
+  private buildRenderer(): boolean {
+    try { this.renderer?.dispose(); } catch { /* its context is gone anyway */ }
+    this.renderer = null;
+    if (!hasWebGL()) {
+      this.fatal('Este navegador não consegue desenhar o jogo', ['O Último Dobre precisa de WebGL 2, e ele está desligado ou não existe aqui.',
+        'Atualize o navegador, ligue a aceleração de hardware nas configurações dele ou abra o jogo em outro aparelho.'], 'Tentar de novo');
+      return false;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (canvas === this.canvas) this.lost(); });
+    this.surface.replaceChildren(canvas); this.canvas = canvas;
+    try {
+      this.renderer = this.parts.createRenderer(canvas, this.settings.value.quality);
+    } catch (e) {
+      console.error(e);
+      this.fatal('O jogo não conseguiu montar a cidade', ['Algo falhou ao preparar a imagem. Fechar outras abas pesadas costuma ajudar.'], 'Tentar de novo', String((e as Error)?.message ?? e));
+      return false;
+    }
+    this.quality = this.settings.value.quality;
+    (this.renderer as Calmable).setReducedMotion?.(this.settings.value.reducedMotion);
+    this.renderer.setTitleMode(this.scene === 'title');
+    this.resize();
+    return true;
+  }
+  /** The system took the graphics card away (sleep, too many tabs, driver reset). The rules are safe, only the picture is gone. */
+  private lost() {
+    this.save(false);
+    if (this.scene === 'play' && !this.menus.open) this.open('pause');
+    this.fatal('A imagem se apagou', ['O sistema interrompeu os gráficos. Sua jornada está guardada.'], 'Acender de novo');
+  }
+  private fatal(title: string, lines: string[], action: string, detail = '') {
+    this.fatalEl?.remove();
+    const go = h('button', 'btn', { type: 'button', click: () => {
+      el.remove(); this.fatalEl = null; this.menus.host.inert = false;
+      if (!this.up) this.start(); else if (this.buildRenderer()) { this.input.setMode(this.menus.open ? 'menu' : 'play'); this.menus.refocus(); }
+    } }, action);
+    const el = this.fatalEl = h('section', 'fatal', { role: 'alertdialog', 'aria-label': title }, h('div', 'fatal-box', null, logo(), h('h2', '', null, title), ...lines.map(l => h('p', '', null, l)), detail && h('pre', '', null, detail), go));
+    document.getElementById('ui')!.append(el); this.menus.host.inert = true; this.input.setMode('menu');
+    document.getElementById('boot')?.remove();
+    focus(go);
+  }
+  private resize() {
+    this.w = this.surface.clientWidth || innerWidth; this.h = this.surface.clientHeight || innerHeight;
+    if (this.portrait !== this.h > this.w) { this.portrait = !this.portrait; this.rotateT = 0; this.root.classList.toggle('portrait', this.portrait); }
+    this.fitTouch(); this.renderer?.resize(this.w, this.h); this.dirty = 3;
+  }
+
+  /** Touch buttons as large as asked for, while the stick and the buttons still fit side by side. */
+  private fitTouch() {
+    const inset = parseFloat(getComputedStyle(this.root).getPropertyValue('--sb')) || 0;
+    const k = Math.max(.7, Math.min(this.settings.value.touchScale, (this.w - 4) / 388, (this.h - inset - 6) / 294));
+    this.root.style.setProperty('--tk', k.toFixed(3)); this.touch.scale = k;
+  }
+
+  // ---- settings and devices ----
+  private apply(v: Settings) {
+    const st = this.root.style;
+    st.setProperty('--ts', String(v.textScale)); st.setProperty('--move', v.reducedMotion ? '0' : '1');
+    this.root.classList.toggle('calm', v.reducedMotion); this.root.classList.toggle('big-text', v.textScale > 1.25);
+    this.fitTouch();
+    this.audio.setVolume(v.volume);
+    if (this.renderer) { if (v.quality !== this.quality) { this.quality = v.quality; this.renderer.setQuality(v.quality); } (this.renderer as Calmable).setReducedMotion?.(v.reducedMotion); this.dirty = 3; }
+    if (this.menus) this.refreshGlyphs();
+  }
+  private device(d: Device) {
+    this.root.dataset.device = this.glyphs.device = d; this.glyphs.padId = this.input.padId;
+    this.showTouch(); this.refreshGlyphs();
+  }
+  private refreshGlyphs() { this.hud.refreshGlyphs(); this.hints.refreshGlyphs(); for (const s of this.menus.all) (s as Screen & LiveScreen).refreshGlyphs?.(); }
+  private showTouch() { this.touch.show(this.scene === 'play' && !this.menus.open && this.input.device === 'touch'); }
+  private actionOf(e: KeyboardEvent) { const k = this.settings.value.keys; return k.equipment.includes(e.code) ? 'equipment' : k.pause.includes(e.code) ? 'pause' : undefined; }
+  private gesture() {
+    this.audio.unlock();
+    // Browsers don't count gamepad buttons as permission to play sound.
+    if (this.input.device === 'pad' && !this.told.has('som')) setTimeout(() => { if (!this.audio.running && !this.told.has('som') && this.input.device === 'pad') { this.told.add('som'); this.toast('Para ligar o som, clique na página ou aperte uma tecla.', 7); } }, 700);
+  }
+  private fullscreen = document.fullscreenEnabled ? {
+    get: () => !!document.fullscreenElement,
+    set: (on: boolean) => {
+      if (!on) { document.exitFullscreen().catch(() => {}); return; }
+      this.root.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}); // turning the screen is only allowed on phones
+    },
+  } : null;
+
+  // ---- Ctx ----
+  sound(s: UiSound) { this.audio.ui(s); }
+  command(c: Command): boolean {
+    const ok = this.game.command(c);
+    if (!ok) { this.sound('denied'); return false; }
+    if (c.type === 'travel') this.arrive();
+    this.pump();
+    this.save(c.type === 'travel');
+    return true;
+  }
+
+  // ---- saving ----
+  private load(): { game: Game; saved: boolean; warning: string } {
+    const raw = this.store.get(SAVE), game = this.parts.createGame(raw ?? undefined, seed());
+    let saved = false;
+    if (raw) {
+      // A save that can't be read quietly becomes a new game: compare to find out.
+      try { const a = JSON.parse(raw).progress, b = game.state.progress; saved = a.playtime === b.playtime && a.level === b.level && a.souls === b.souls; } catch { /* not even JSON */ }
+      if (!saved) this.store.set(`${SAVE}-ilegivel`, raw);
+    }
+    const warning = raw && !saved ? 'A jornada guardada não pôde ser lida. Uma cópia dela continua no navegador, mas será preciso começar outra.'
+      : this.store.persistent ? '' : 'Este navegador não deixa o jogo guardar nada aqui. A jornada dura até você fechar a página.';
+    return { game, saved, warning };
+  }
+  private save(show = true) {
+    if (this.scene !== 'play' || !this.game) return;
+    this.saveT = 0;
+    let ok = false;
+    try { ok = this.store.set(SAVE, this.game.serialize()); } catch (e) { console.error(e); }
+    if (ok) { if (show) this.hud.flashSaved(); return; }
+    // When nothing can ever be kept the title said so already; this is for a full disk or permission taken away.
+    if (this.store.persistent && !this.told.has('salvar')) { this.told.add('salvar'); this.toast('O navegador não deixou guardar a jornada. Ela dura até você fechar a página.', 7); }
+  }
+
+  // ---- scenes ----
+  private toTitle(found = this.load()) {
+    this.scene = 'title'; this.playing.set(false); this.timers.length = 0; this.overlay = null;
+    this.menus.clear();
+    this.game = found.game;
+    this.renderer?.setTitleMode(true); this.audio.settle(this.game.state); this.audio.setTitle(true); this.stay(false);
+    const fs = this.fullscreen;
+    this.menus.push(titleScreen(this, found.saved ? this.game.state : null, found.warning, {
+      resume: () => this.play(this.game), fresh: () => this.play(this.parts.createGame(undefined, seed())),
+      controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), credits: () => this.menus.push(creditsScreen(this)),
+      fullscreen: fs && (() => fs.set(!fs.get())),
+    }));
+    document.getElementById('boot')?.remove();
+  }
+  private play(game: Game) {
+    this.game = game; this.scene = 'play'; this.playing.set(true);
+    this.renderer?.setTitleMode(false); this.audio.setTitle(false); this.audio.settle(game.state);
+    this.loop.reset(); this.hints.reset(); this.arrive(); this.grabT = 0;
+    this.menus.clear();
+    this.save(false); this.stay(true);
+  }
+  /** The player is somewhere else all at once. */
+  private arrive() { this.camera.snap(this.game.state.player.yaw); this.hud.reset(this.game.state); }
+  private menuChange(open: boolean) {
+    this.menus.host.classList.toggle('open', open); this.root.classList.toggle('in-menu', open);
+    this.input.setMode(open ? 'menu' : 'play');
+    this.showTouch(); this.audio.duck(open && this.scene === 'play' && !this.overlay); this.dirty = 3;
+    if (!open && this.scene === 'play') { this.overlay = null; this.last = performance.now(); if (this.input.device === 'keys') this.input.lockPointer(); }
+  }
+  /** Equipment or pause, from any device, and only when the player is free to stop. */
+  private open(what: 'equipment' | 'pause') {
+    const m = this.game?.state.mode;
+    if (this.scene !== 'play' || this.menus.open || (m !== 'playing' && m !== 'victory')) return;
+    this.sound('ok');
+    if (what === 'equipment') return this.equipment();
+    this.save(false);
+    this.menus.push(pauseScreen(this, { equipment: () => this.equipment(), controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), quit: () => { this.save(false); this.toTitle(); } }, () => {}));
+  }
+  private equipment() { this.hints.mark('equipment'); this.menus.push(equipmentScreen(this, () => {})); }
+  private options() { this.menus.push(optionsScreen(this, { fullscreen: this.fullscreen, replayHints: () => this.hints.replay() })); }
+  private over(s: Screen) { this.overlay = s; this.menus.push(s); }
+  private after(t: number, fn: () => void) { this.timers.push({ t, fn }); }
+
+  // ---- what happens in the world ----
+  private pump() { const ev = this.game.drainEvents(); if (ev.length) this.onEvents(ev); }
+  private onEvents(ev: GameEvent[]) {
+    const st = this.game.state, me = st.player.id, yaw = this.camera.rig.yaw, { input } = this;
+    this.renderer?.onEvents(ev, st); this.hud.onEvents(ev, st, yaw); this.audio.onEvents(ev, st, yaw); this.hints.onEvents(ev, st);
+    let stop = 0, keep = false;
+    for (const e of ev) switch (e.type) {
+      case 'hit':
+        if (e.targetId === me) { stop = Math.max(stop, .05); input.rumble(e.heavy ? 1 : .75, .5, e.heavy ? 260 : 170); } else if (e.sourceId === me) {
+          stop = Math.max(stop, e.crit ? .12 : e.heavy ? .075 : 0); input.rumble(e.crit ? .9 : e.heavy ? .6 : .12, e.crit ? .8 : e.heavy ? .5 : .4, e.crit ? 220 : e.heavy ? 120 : 45);
+        }
+        break;
+      case 'blocked': if (e.targetId === me) input.rumble(.35, .6, 110); break;
+      case 'parried': stop = Math.max(stop, .1); input.rumble(.6, 1, 150); break;
+      case 'guardBreak': if (e.targetId === me) input.rumble(1, .7, 340); break;
+      case 'hazardLive': if (e.kind === 'shockwave') { const d = Math.hypot(e.x - st.player.x, e.z - st.player.z); if (d < 16) input.rumble(.8 * (1 - d / 16), .2, 220); } break;
+      case 'bossStart': input.rumble(.5, .3, 500); break;
+      case 'bossPhase': input.rumble(.9, .5, 600); break;
+      case 'bossDead': stop = Math.max(stop, .2); keep = true; input.rumble(1, .6, 500); break;
+      case 'pickup': case 'levelUp': case 'weaponUpgraded': case 'bellLit': case 'leverPulled': case 'echoSummoned': keep = true; break;
+      case 'rest': keep = true; this.after(1.1, () => { if (this.game.state.mode === 'resting') this.over(bellScreen(this, () => {})); }); break;
+      case 'playerDied': keep = true; input.rumble(.9, .4, 700); this.after(2.1, () => this.fallen()); break;
+      case 'respawned': this.arrive(); keep = true; break;
+      case 'victory': keep = true; this.after(4.5, () => this.won()); break;
+    }
+    if (stop) this.loop.freeze(this.settings.value.reducedMotion ? stop / 2 : stop);
+    if (keep) this.save();
+  }
+  private fallen() {
+    if (this.game.state.mode !== 'dead') return;
+    const s = deathScreen(this, this.game.state.progress.deaths === 1, () => { if (this.command({ type: 'respawn' })) this.menus.pop(s); });
+    this.over(s);
+  }
+  private won() {
+    if (this.game.state.mode !== 'victory') return;
+    if (this.menus.open) return this.after(1, () => this.won());
+    const s = victoryScreen(this, () => { this.command({ type: 'leaveBell' }); this.menus.pop(s); }, () => { this.command({ type: 'leaveBell' }); this.toTitle(); });
+    this.over(s);
+  }
+
+  // ---- clock ----
+  private get running() { return this.scene === 'play' && !this.fatalEl && !document.hidden && (!this.menus.open || this.overlay !== null); }
+  private frame = (now: number) => {
+    requestAnimationFrame(this.frame);
+    const dt = Math.min(.25, Math.max(0, (now - this.last) / 1000));
+    this.last = now; this.clock += dt;
+    if (document.hidden) return;
+    this.input.update(dt);
+    if (this.fatalEl || !this.renderer) return;
+    const running = this.running, set = this.settings.value, { camera, input, loop } = this;
+    if (running) {
+      const n = loop.advance(dt);
+      for (let i = 0; i < n; i++) this.tick();
+      if (n) this.pump();
+      for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; if ((t.t -= dt) <= 0) { this.timers.splice(i, 1); t.fn(); } }
+      if ((this.saveT += dt) > AUTOSAVE) this.save();
+    }
+    const st = this.game.state, alpha = loop.alpha, yaw = camera.rig.yaw;
+    if (running) camera.update(st, input, set, alpha, dt, this.portrait);
+    // Under a full page nothing moves, so nothing is drawn again.
+    if (running || this.scene === 'title' || this.dirty > 0) { this.dirty--; this.renderer.render(st, camera.rig, alpha, dt); }
+    if (running) {
+      const free = !this.menus.open, thumbs = input.device === 'touch';
+      this.hud.update(st, this.project, alpha, dt, this.w, this.h, yaw, thumbs);
+      const e = st.progress.equip;
+      if (thumbs) { this.touch.setPrompt(this.hud.promptText); this.touch.setState(st.progress.flasks, loadoutIcon(e.right[e.rightIdx]), st.lockId !== null, st.player.twoHand); }
+      this.hints.update(st, input, yaw, dt, free && st.mode === 'playing', this.hud.busy || (thumbs && this.hud.showsItem));
+      const loose = free && input.device === 'keys' && !input.pointerLocked && !input.dragLook;
+      this.grabT = loose ? this.grabT + dt : 0; this.grabOn.set(this.grabT > .35 && this.grabT < 7);
+      // Playing upright works, so this only suggests, and gives way to anything that matters more.
+      const ask = thumbs && free && this.portrait && !this.upright && !st.boss && !this.hud.showsItem && this.rotateT < 12;
+      if (ask) this.rotateT += dt;
+      this.rotateOn.set(ask);
+    } else { this.grabOn.set(false); this.rotateOn.set(false); }
+    this.audio.update(st, dt, running);
+    for (const s of this.menus.all) if (s === this.menus.top) (s as Screen & LiveScreen).frame?.(this.clock, dt);
+    if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.toastOn.set(false);
+  };
+  private tick() {
+    const st = this.game.state, yaw = this.camera.rig.yaw, free = !this.menus.open && (st.mode === 'playing' || st.mode === 'victory');
+    const f = free ? this.input.sample(yaw) : this.input.idle(yaw), had = st.lockId;
+    this.game.step(f);
+    if (f.lock && had === null && st.lockId === null) this.camera.recenter(st.player.yaw); // nobody to aim at: look ahead instead
+  }
+
+  // ---- page ----
+  toast(t: string, seconds = 5) { this.toastText.set(t); this.toastOn.set(true); this.toastT = seconds; }
+  private visible(on: boolean) {
+    if (!on) { this.open('pause'); this.save(false); } else { this.last = performance.now(); if (this.scene === 'play') this.stay(true); }
+    this.audio.pause(!on);
+  }
+  /** Keeps the screen on while playing with thumbs or a gamepad, which the system doesn't count as activity. */
+  private stay(on: boolean) {
+    if (!on) { this.wake?.release().catch(() => {}); this.wake = null; return; }
+    if (window.top !== window.self) return; // never allowed inside another page
+    try { (navigator as any).wakeLock?.request('screen').then((l: any) => { if (this.scene === 'play') this.wake = l; else l.release(); }).catch(() => {}); } catch { /* not allowed here */ }
+  }
+}
+
+/** Offline play. Only on the real site: never in a frame, never over http, and nothing depends on it. */
+function offline() {
+  try {
+    if (location.protocol !== 'https:' || window.top !== window.self || !('serviceWorker' in navigator)) return;
+    window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {}); });
+  } catch { /* storage or workers blocked */ }
+}
+
+export function startApp(parts: Parts) {
+  const app = new App(parts);
+  (window as any).__game = { get game() { return app.game; }, get renderer() { return app.renderer; }, input: app.input, app };
+  offline();
+  // Two frames, so the loading line is on screen before the heavy work starts.
+  requestAnimationFrame(() => requestAnimationFrame(() => app.start()));
+  return app;
+}
