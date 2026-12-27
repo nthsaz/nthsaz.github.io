@@ -8,6 +8,7 @@ import { Journey } from '../src/ui/journey';
 import { FixedLoop } from '../src/ui/loop';
 import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
 import { firstQuality, readSettings, secondChance } from '../src/ui/settings';
+import { Fuse, lighter } from '../src/ui/fuse';
 import { openStore } from '../src/ui/storage';
 
 describe('laço de 60 Hz', () => {
@@ -127,4 +128,21 @@ describe('jornada em duas abas', () => {
 
 test('número e palavra concordam', () => {
   expect([count(0, 'alma', 'almas'), count(1, 'alma', 'almas'), count(1200, 'alma', 'almas')]).toEqual(['0 almas', '1 alma', '1.200 almas']);
+});
+
+describe('a page the system closed', () => {
+  const disk = new Map<string, string>(), visit = () => new Fuse(openStore(() => ({ getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => { disk.set(k, v); }, removeItem: (k: string) => { disk.delete(k); } }) as unknown as Storage));
+  test('is noticed the next time, once', () => {
+    disk.clear(); const a = visit(); expect(a.blown).toBe(false); a.arm(); a.burn(20); // and here the page dies
+    expect(visit().blown).toBe(true); expect(visit().blown).toBe(false);
+  });
+  test('is not mistaken for somebody leaving, nor for one closed after the picture had proved itself', () => {
+    disk.clear(); const a = visit(); a.arm(); a.rest(); expect(visit().blown).toBe(false);
+    const b = visit(); b.arm(); b.burn(59); expect(disk.size).toBe(1); b.burn(2); expect(disk.size).toBe(0); expect(visit().blown).toBe(false);
+  });
+  test('comes back one level lighter, unless the player chose the level or there is none', () => {
+    const s = readSettings(null), at = (quality: 'baixa' | 'media' | 'alta', autoQuality = true) => ({ ...s, quality, autoQuality });
+    expect(lighter(at('alta'), 5)).toEqual({ quality: 'media', judged: 5 }); expect(lighter(at('media'), 5)).toEqual({ quality: 'baixa', judged: 5 });
+    expect(lighter(at('alta'), 5, 'baixa')).toEqual({ quality: 'baixa', judged: 5 }); expect(lighter(at('baixa'), 5)).toBe(null); expect(lighter(at('alta', false), 5)).toBe(null);
+  });
 });

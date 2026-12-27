@@ -28,6 +28,7 @@ import { backStep, inPhoneApp, wantsWorker } from './native';
 import { Pace } from './pace';
 import { type Settings, SettingsStore } from './settings';
 import { openStore } from './storage';
+import { Fuse, lighter } from './fuse';
 
 export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
 
@@ -49,7 +50,7 @@ const drawn = (gl: WebGL2RenderingContext | null) => new Promise<void>(go => {
 export class App implements Ctx {
   readonly settings: SettingsStore; readonly glyphs: Glyphs; readonly input: Input; readonly menus: Menus;
   game!: Game; renderer: Renderer | null = null;
-  private store = openStore(); private journey = new Journey(this.store); private root = document.documentElement;
+  private store = openStore(); private journey = new Journey(this.store); private fuse = new Fuse(this.store); private root = document.documentElement;
   private surface = document.getElementById('surface')!; private canvas!: HTMLCanvasElement;
   private hud: Hud; private touch: TouchControls; private hints: Hints; private audio = new GameAudio();
   private camera = new CameraController(); private loop = new FixedLoop(); private pace = new Pace(); /** seconds the last frame took to compute */ private spent = 0;
@@ -61,6 +62,7 @@ export class App implements Ctx {
   private timers: { t: number; fn(): void }[] = [];
   private last = 0; private clock = 0; /** the first title screen was reached */ private up = false; /** the graphics card is ready: until then nothing is drawn and the world waits */ private lit = false; private looping = false; private w = 1; private h = 1; private portrait = false; private dirty = 3;
   private saveT = 0; private told = new Set<string>(); private fatalEl: HTMLElement | null = null; private quality = ''; private grabT = 0;
+  private litAt = 0; private losses = 0;
   private toastEl = h('div', 'toast', { role: 'status' }); private toastT = 0; private toastText = text(this.toastEl); private toastOn = toggle(this.toastEl, 'on');
   private grabOn: Cell<boolean>; private playing = toggle(this.root, 'playing');
   /** What the stick and the buttons cover on a screen lying down: see `Thumbs`. */
@@ -72,7 +74,8 @@ export class App implements Ctx {
   constructor(private parts: Parts) {
     const ui = document.getElementById('ui')!;
     this.settings = new SettingsStore(this.store);
-    const s = this.settings.value, touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const s = this.settings.value, less = this.fuse.blown ? lighter(s, Date.now()) : null, touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (less) this.settings.set(less);
     this.glyphs = new Glyphs(s);
     this.glyphs.device = touchFirst ? 'touch' : 'keys';
     this.root.dataset.device = this.glyphs.device;
@@ -95,7 +98,7 @@ export class App implements Ctx {
     this.menus = new Menus(host, { change: open => this.menuChange(open), sound: n => this.sound(n) });
 
     document.addEventListener('visibilitychange', () => this.visible(!document.hidden));
-    window.addEventListener('pagehide', () => this.save(false));
+    window.addEventListener('pagehide', () => { this.fuse.rest(); this.save(false); });
     window.addEventListener('storage', () => { if (this.scene === 'play') this.stopped ||= this.journey.overtaken; }); // written by another tab
     window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && this.input.device !== 'touch') this.open('pause'); }, 400));
     new ResizeObserver(() => this.resize()).observe(this.surface);
@@ -111,9 +114,9 @@ export class App implements Ctx {
   }
 
   // ---- the picture ----
+  private putOut() { try { this.renderer?.dispose(); } catch { /* its context is gone anyway */ } this.renderer = null; }
   private buildRenderer(): boolean {
-    try { this.renderer?.dispose(); } catch { /* its context is gone anyway */ }
-    this.renderer = null;
+    this.putOut();
     if (!hasWebGL()) {
       this.fatal('Este navegador não consegue desenhar o jogo', ['O Último Dobre precisa de WebGL 2, e ele está desligado ou não existe aqui.',
         'Atualize o navegador, ligue a aceleração de hardware nas configurações dele ou abra o jogo em outro aparelho.'], 'Tentar de novo');
@@ -141,27 +144,32 @@ export class App implements Ctx {
   /** Lets the graphics card prepare without freezing the page, draws the first picture and only then goes on. */
   private async kindle(then?: () => void) {
     const r = this.renderer!, mine = () => r === this.renderer && !this.fatalEl; // not lost or replaced meanwhile
-    this.lit = false;
+    this.lit = false; this.fuse.arm();
     let wait = 0;
     const late = new Promise<void>(go => { wait = window.setTimeout(go, PATIENCE); });
     try { await Promise.race([r.prepare(this.up ? undefined : this.bootStep), late]); } catch (e) { console.error(e); }
     clearTimeout(wait);
     if (then && mine()) try { r.render(this.game.state, this.camera.rig, 1, 0); await drawn(this.canvas.getContext('webgl2')); } catch (e) { this.unbuilt(e); }
     if (!mine()) return;
-    this.lit = true; this.dirty = 3; this.last = performance.now();
+    this.lit = true; this.dirty = 3; this.last = this.litAt = performance.now();
     then?.();
   }
   private bootStep = (done: number, total: number) => { document.getElementById('boot')?.style.setProperty('--done', String(total ? done / total : 0)); };
   /** The system took the graphics card away (sleep, too many tabs, driver reset). The rules are safe, only the picture is gone. */
   private lost() {
-    this.save(false);
+    this.fuse.rest(); this.save(false);
     if (this.scene === 'play' && !this.menus.open) this.open('pause');
-    this.fatal('A imagem se apagou', ['O sistema interrompeu os gráficos. Sua jornada está salva.'], 'Acender de novo');
+    // Gone again, or soon after it was lit: too heavy for this device as it is.
+    const less = this.losses++ > 0 || !this.lit || performance.now() - this.litAt < 120e3 ? lighter(this.settings.value, Date.now()) : null;
+    this.fatal('A imagem se apagou', ['O sistema interrompeu os gráficos. Sua jornada está salva.', ...(less ? ['Ela volta mais leve, para não apagar outra vez.'] : [])], 'Acender de novo', '', () => {
+      this.putOut(); // nothing in it can be changed any more
+      if (less) this.settings.set(less);
+    });
   }
-  private fatal(title: string, lines: string[], action: string, detail = '') {
+  private fatal(title: string, lines: string[], action: string, detail = '', before?: () => void) {
     this.fatalEl?.remove();
     const go = h('button', 'btn', { type: 'button', click: () => {
-      el.remove(); this.fatalEl = null; this.menus.host.inert = false;
+      el.remove(); this.fatalEl = null; this.menus.host.inert = false; before?.();
       if (!this.up) this.start(); else if (this.buildRenderer()) { void this.kindle(); this.input.setMode(this.menus.open ? 'menu' : 'play'); this.menus.refocus(); }
     } }, action);
     const el = this.fatalEl = h('section', 'fatal', { role: 'alertdialog', 'aria-label': title }, h('div', 'fatal-box', null, logo(), h('h2', '', null, title), ...lines.map(l => h('p', '', null, l)), detail && h('pre', '', null, detail), go));
@@ -310,9 +318,9 @@ export class App implements Ctx {
   }
   /** Slow even with a smaller image. Building a lighter city takes a moment, so it waits for one when nobody is fighting. */
   private lighten() {
-    const v = this.settings.value;
-    if (!this.pace.stuck || !v.autoQuality || v.quality === 'baixa' || !this.renderer || this.fatalEl) return;
-    this.settings.set({ quality: v.quality === 'alta' && !this.pace.crawling ? 'media' : 'baixa', judged: Date.now() });
+    const less = this.pace.stuck && this.renderer && !this.fatalEl ? lighter(this.settings.value, Date.now(), this.pace.crawling ? 'baixa' : undefined) : null;
+    if (!less) return;
+    this.settings.set(less);
     this.toast('A imagem ficou mais leve, para o jogo rodar liso. Dá para mudar em Opções.', 6);
   }
   /** Equipment or pause, from any device, and only when the player is free to stop. */
@@ -377,6 +385,7 @@ export class App implements Ctx {
     const real = (now - this.last) / 1000, dt = Math.min(.25, Math.max(0, real)), from = performance.now();
     this.last = now; this.clock += dt;
     if (document.hidden) return;
+    if (this.lit) this.fuse.burn(dt);
     this.input.update(dt);
     if (this.fatalEl || !this.renderer || !this.up) return;
     if (this.stopped && this.menus.top !== this.halt) this.menus.push(this.halt = overtakenScreen(() => this.goOn(), () => this.toTitle()));
@@ -424,7 +433,7 @@ export class App implements Ctx {
   toast(t: string, seconds = 5) { this.toastText.set(t); this.toastOn.set(true); this.toastT = seconds; }
   /** The game left the front of the screen, or came back: a hidden tab, or another app over ours. */
   visible(on: boolean) {
-    if (!on) { this.open('pause'); this.save(false); } else { this.last = performance.now(); if (this.scene === 'play') { this.stay(true); this.stopped ||= this.journey.overtaken; } else if (this.up && this.menus.all.length === 1) this.freshTitle(); }
+    if (!on) { this.fuse.rest(); this.open('pause'); this.save(false); } else { this.last = performance.now(); if (this.scene === 'play') { this.stay(true); this.stopped ||= this.journey.overtaken; } else if (this.up && this.menus.all.length === 1) this.freshTitle(); }
     this.audio.pause(!on);
   }
   /** Keeps the screen on while playing with thumbs or a gamepad, which the system doesn't count as activity. */
