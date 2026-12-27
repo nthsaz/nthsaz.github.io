@@ -19,7 +19,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   martelo: { id: 'martelo', name: 'Badalo Partido', desc: 'Arrancado do primeiro sino. Cada golpe ainda procura a nota perdida.', base: 64, forca: 2, destreza: .2, critical: 1.9,
     light: [m('m1', 'overhead', .38, .14, .4, 2.6, 75, 1, 24, 55, .8), m('m2', 'slashL', .36, .16, .42, 2.7, 130, 1, 24, 50, .8)],
     heavy: m('mh', 'slam', .66, .16, .6, 3.6, 360, 1.7, 38, 110, .8), running: m('mr', 'leap', .42, .16, .6, 3, 110, 1.45, 32, 70, 3) },
-  foice: { id: 'foice', name: 'Foice da Abadessa', desc: 'Colhia trigo, depois votos, depois quem os quebrava.', base: 52, forca: 1.1, destreza: 1.7, critical: 2.4,
+  foice: { id: 'foice', name: 'Báculo da Abadessa', desc: 'Trazia de volta quem se perdia. Ela afiou a curva.', base: 52, forca: 1.1, destreza: 1.7, critical: 2.4,
     light: [m('f1', 'sweep', .3, .18, .34, 3.5, 190, 1, 21, 26, .6), m('f2', 'sweep', .28, .18, .35, 3.5, 190, 1.05, 21, 26, .6), m('f3', 'spin', .34, .24, .46, 3.5, 360, 1.3, 27, 36, .6)],
     heavy: m('fh', 'overhead', .5, .16, .5, 3.8, 60, 2, 32, 50, 1.4), running: m('fr', 'spin', .26, .24, .48, 3.5, 360, 1.3, 26, 34, 2.4) },
 };

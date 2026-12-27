@@ -14,7 +14,10 @@
 |---|---|---|---|
 | [Electron](https://github.com/electron/electron) | Windows e Linux | MIT; os avisos do Chromium acompanham o aplicativo no arquivo `LICENSES.chromium.html` | permitido |
 | [Capacitor](https://github.com/ionic-team/capacitor) | Android | MIT | permitido |
-| AndroidX | Android | Apache 2.0 | permitido |
+| [AndroidX](https://github.com/androidx/androidx) | Android | Apache 2.0 | permitido |
+| [Kotlin](https://github.com/JetBrains/kotlin) e [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Android | Apache 2.0 | permitido |
+
+Os textos das licenças MIT e Apache 2.0 estão na tela de créditos do jogo.
 
 As demais ferramentas em `package.json` só constroem e testam o jogo e não são distribuídas com ele.
 
