@@ -1,10 +1,11 @@
-import type { Scene } from 'three';
+import type { Mesh, Scene } from 'three';
 import type { ActorKind, GameEvent, GameState } from '../../shared/types';
 import { BELLS, GATES, floorAt, groundY } from '../../shared/world';
 import type { Crowd } from '../actors/crowd';
 import type { Kits } from '../actors/kits';
 import type { ActorView } from '../actors/view';
 import type { Quality } from '../api';
+import type { Glow } from '../core/glsl';
 import type { Globals } from '../core/materials';
 import { TAU, sat, smooth } from '../core/math';
 import type { V3 } from '../core/sculpt';
@@ -13,19 +14,20 @@ import type { World } from '../world/world';
 import { D, Decals } from './decals';
 import { HOT, HazardView, KIND, surfaceY } from './hazards';
 import { P, Particles } from './particles';
+import { RAY, Rays } from './rays';
 import { Trails } from './trails';
 
 /** What the camera and the final image should do about recent events. */
 export interface Impact { shake(k: number): void; punch(k: number): void; flash(k: number): void }
 interface Mark { kind: number; x: number; y: number; z: number; r0: number; r1: number; c: V3; t: number; life: number; wait: number; k: number }
 const BIG = new Set<ActorKind>(['guardiao', 'coveiro', 'rei_badalo']), BOSS = new Set<ActorKind>(['coveiro', 'abadessa', 'rei_badalo']);
-const GOLD: V3 = [1, 0.7, 0.32], STEEL: V3 = [1, 0.86, 0.62];
+const GOLD: V3 = [1, 0.7, 0.32], STEEL: V3 = [1, 0.86, 0.62], EMBER: V3 = [1, 0.55, 0.25], PALE: V3 = [1, 0.93, 0.72];
 const r1 = (k = 1): number => (Math.random() - 0.5) * 2 * k;
 
 export class Fx {
-  readonly px: Particles; private readonly dc: Decals; private readonly top: Decals; private readonly tr: Trails; private readonly hz: HazardView; private marks: Mark[] = []; private ambient = 0; private ember = 0; private graves: { x: number; y: number; z: number; t: number }[] = []; private time = 0; private readonly dying = new Map<number, number>();
-  constructor(scene: Scene, G: Globals, kits: Kits, private readonly q: Quality, private readonly world: World) {
-    this.px = new Particles(G, q === 'alta' ? 1500 : q === 'media' ? 900 : 420); this.dc = new Decals(G, 64); this.top = new Decals(G, 40, true); this.tr = new Trails(G); this.hz = new HazardView(scene, G, kits, q, this.px, this.dc, this.top); scene.add(this.px.mesh, this.dc.mesh, this.top.mesh, this.tr.mesh);
+  readonly px: Particles; private readonly dc: Decals; private readonly top: Decals; private readonly tr: Trails; private readonly hz: HazardView; private readonly rays: Rays; private marks: Mark[] = []; private ambient = 0; private ember = 0; private graves: { x: number; y: number; z: number; t: number }[] = []; private time = 0; private readonly dying = new Map<number, number>();
+  constructor(scene: Scene, G: Globals, kits: Kits, private readonly q: Quality, private readonly world: World, ray: Glow) {
+    this.px = new Particles(G, q === 'alta' ? 1500 : q === 'media' ? 900 : 420); this.dc = new Decals(G, 64); this.top = new Decals(G, 40, true); this.tr = new Trails(ray); this.rays = new Rays(ray, 64, 69); this.hz = new HazardView(scene, G, kits, q, this.px, this.dc, this.top, ray, this.rays); scene.add(this.px.mesh, this.dc.mesh, this.top.mesh, this.tr.mesh, this.rays.mesh);
   }
   private get many(): number { return this.q === 'alta' ? 1 : this.q === 'media' ? 0.7 : 0.4; }
   private mark(kind: number, x: number, y: number, z: number, rA: number, rB: number, c: V3, life: number, k = 1, wait = 0): void { this.marks.push({ kind, x, y: surfaceY(y), z, r0: rA, r1: rB, c, t: 0, life, wait, k }); }
@@ -92,18 +94,23 @@ export class Fx {
 
   update(st: GameState, crowd: Crowd, time: number, dt: number, alpha: number, cx: number, cz: number): void {
     this.time = time; const p = crowd.player, dc = this.dc; if (p) this.px.home.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
-    dc.begin(); this.top.begin();
+    dc.begin(); this.top.begin(); this.rays.begin();
     for (const v of crowd.views.values()) if (v.visible && v.kind !== 'echo' && Math.hypot(v.pos.x - cx, v.pos.z - cz) < 30) dc.put(D.SHADE, v.pos.x, surfaceY(v.pos.y), v.pos.z, 0.62 * v.u, 0, 0, 0, 0, 0.55 * (1 - v.gone));
     for (let i = this.marks.length - 1; i >= 0; i--) { const m = this.marks[i]; if (m.wait > 0) { m.wait -= dt; continue; } m.t += dt; const q = m.t / m.life; if (q >= 1) { this.marks.splice(i, 1); continue; } if (m.kind === D.FRONT) dc.put(D.FRONT, m.x, m.y, m.z, m.r1, ...m.c, 1 - (1 - q) * (1 - q), (1 - q) * m.k); else if (m.kind === D.CIRCLE) dc.put(D.CIRCLE, m.x, m.y, m.z, m.r0 + (m.r1 - m.r0) * (1 - Math.pow(1 - q, 3)), ...m.c, q, m.k * smooth(0, 0.12, q) * (1 - smooth(0.55, 1, q))); else dc.put(m.kind, m.x, m.y, m.z, m.r0 + (m.r1 - m.r0) * q, ...m.c, q, m.k); }
-    this.hz.update(st, alpha, dt); dc.end(); this.top.end();
+    for (const q of st.pickups) if (Math.hypot(q.x - cx, q.z - cz) < 60) this.sign(q.x, q.y, q.z, q.item.type === 'flask' ? EMBER : q.item.type === 'bronze' ? GOLD : PALE, 0.95, 0.9, 3.4, 0.8, time);
+    const m = this.world.live.mark; if (m.k > 0.02) this.sign(m.x, m.y, m.z, KIND, 1.7 * m.k, 1.5, 4.6 * m.k, m.k, time);
+    this.hz.update(st, alpha, dt); dc.end(); this.top.end(); this.rays.end();
     const lvl = crowd.ctx.level;
     for (const v of crowd.views.values()) { const mine = v.kind === 'player', boss = BOSS.has(v.kind); const hue: V3 = v.kind === 'echo' ? KIND : mine ? (lvl > 0 ? [1, 0.86 - lvl * 0.05, 0.66 - lvl * 0.09] : [0.78, 0.9, 1]) : boss ? [1, 0.62, 0.36] : [0.95, 0.72, 0.56]; this.tr.sample(v, time, hue, (mine ? 1.0 : 1.05) * (v.heavy ? 1.35 : 1)); }
     this.tr.update(time);
     for (let i = this.graves.length - 1; i >= 0; i--) if ((this.graves[i].t -= dt) <= 0) this.graves.splice(i, 1);
     this.drift(st, crowd, dt, cx, cz, st.player.x, st.player.z); this.px.update(dt);
   }
+  /** A circle on the ground and a beam over it: something waits here. */
+  private sign(x: number, y: number, z: number, c: V3, r: number, w: number, h: number, k: number, time: number): void { this.dc.put(D.CIRCLE, x, surfaceY(y), z, r, ...c, (time * 0.4 + x * 0.13) % 1, k * 0.8); this.rays.put(RAY.BEAM, x, y, z, w, ...c, k * 0.95, h); }
+  samples(): { mark: Mesh; spark: Mesh; ribbon: Mesh } { return { mark: this.dc.mesh, spark: this.px.mesh, ribbon: this.tr.mesh }; }
   /** Forget everything in flight: the player is somewhere else. */
   cut(): void { this.marks.length = 0; this.graves.length = 0; this.dying.clear(); }
-  dispose(): void { this.px.dispose(); this.dc.dispose(); this.top.dispose(); this.tr.dispose(); this.hz.dispose(); }
+  dispose(): void { this.px.dispose(); this.dc.dispose(); this.top.dispose(); this.tr.dispose(); this.hz.dispose(); this.rays.dispose(); }
 }
 export type { ActorView };

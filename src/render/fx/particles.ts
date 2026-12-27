@@ -1,4 +1,5 @@
 import { BufferAttribute, CustomBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3 } from 'three';
+import { Glow } from '../core/glsl';
 import { GLSL_COMMON, type Globals } from '../core/materials';
 
 /** Look of a particle. SOUL also bends towards the player. */
@@ -13,8 +14,8 @@ export class Particles {
     const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = new Float32Array(max * STRIDE); for (let i = 0; i < max; i++) { this.a[i * STRIDE + 3] = -999; this.a[i * STRIDE + 7] = 0.01; }
     this.buf = new InstancedInterleavedBuffer(this.a, STRIDE); ['a0', 'a1', 'a2', 'a3', 'a4'].forEach((k, i) => g.setAttribute(k, new InterleavedBufferAttribute(this.buf, 4, i * 4))); g.instanceCount = max;
-    this.mat = new ShaderMaterial({
-      uniforms: { ...G, uNow: { value: 0 }, uHome: { value: this.home } }, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
+    this.mat = new Glow({
+      name: 'fagulhas', uniforms: { ...G, uNow: { value: 0 }, uHome: { value: this.home } }, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`attribute vec4 a0, a1, a2, a3, a4; uniform float uNow; uniform vec3 uHome; uniform vec4 uWind;
 varying vec2 vP; varying vec4 vC; varying vec4 vI; varying vec3 vWp;
 void main() {
@@ -43,9 +44,7 @@ void main() {
   else { a = ramp( 1.0, 0.3, r ) * fade; }
   if ( a < 0.004 ) discard;
   float f = 1.0 - fogAmount( vWp, cameraPosition );
-  gl_FragColor = vec4( sane( c * a * f ), share( a * vC.a ) );
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  gl_FragColor = finish( vec4( sane( c * a * f ), share( a * vC.a ) ) );
 }`,
     });
     this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 70; this.mesh.matrixAutoUpdate = false;

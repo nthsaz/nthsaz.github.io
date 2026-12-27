@@ -6,6 +6,7 @@ import { DEG, clamp, damp, dampAngle, lerpAngle, sat, smooth, wrapPi } from '../
 import { type Globals, type UberMaterial, createUber, cloneUber } from '../core/materials';
 import type { ArmId } from '../items/weapons';
 import { CAST } from '../core/mirror';
+import { BODY_DEPTH, Rigid } from '../core/rigid';
 import { visibleY } from '../world/ground';
 import { Animator, fallTime } from './animator';
 import { Body, GAIT, type Gait } from './body';
@@ -53,7 +54,7 @@ export class Skin {
     this.sk = new FlatSkeleton(kit.bones);
     this.mesh = new SkinnedMesh(kit.geo, mat); this.mesh.bind(this.sk, IDENT);
     this.mesh.castShadow = false; this.mesh.receiveShadow = !ghost; this.mesh.renderOrder = order;
-    if (!ghost) { const c = this.cast = new SkinnedMesh(kit.lo, mat); c.bind(this.sk, IDENT); c.castShadow = true; c.frustumCulled = false; c.matrixAutoUpdate = false; c.layers.set(CAST); }
+    if (!ghost) { const c = this.cast = new SkinnedMesh(kit.lo, mat); c.bind(this.sk, IDENT); c.customDepthMaterial = BODY_DEPTH; c.castShadow = true; c.frustumCulled = false; c.matrixAutoUpdate = false; c.layers.set(CAST); }
     if (ghost) { // depth first, so only the front of the ghost is seen
       const m = cloneUber(mat); m.colorWrite = false; m.transparent = true;
       this.shell = new SkinnedMesh(kit.geo, m); this.shell.bind(this.sk, IDENT); this.shell.renderOrder = order - 1; this.shell.frustumCulled = false; this.shell.matrixAutoUpdate = false;
@@ -101,7 +102,7 @@ class BowString {
     const g = new BufferGeometry(), idx: number[] = []; g.setAttribute('position', new BufferAttribute(this.p, 3)); g.setAttribute('normal', new BufferAttribute(new Int16Array(new Array(9).fill([0, 32767, 0, 0]).flat()), 4, true)); g.setAttribute('uv', new BufferAttribute(new Float32Array(18), 2));
     g.setAttribute('aTint', new BufferAttribute(new Uint8Array(new Array(9).fill([205, 196, 170, 255]).flat()), 4, true)); g.setAttribute('aSurf', new BufferAttribute(new Uint8Array(new Array(9).fill([8, 190, 0, 0]).flat()), 4, true));
     for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) { const a = r * 3 + k, b = r * 3 + ((k + 1) % 3); idx.push(a, b, b + 3, a, b + 3, a + 3); }
-    g.setIndex(idx); this.mesh = new Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false;
+    g.setIndex(idx); this.mesh = new Rigid(g, mat); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false;
   }
   set(bow: Matrix4, nock: Vector3 | null): void {
     for (let r = 0; r < 3; r++) {
@@ -119,7 +120,7 @@ export interface ViewCtx { scene: Scene; kits: Kits; G: Globals; q: Quality; tim
 
 const capL = new Float32Array(28), capB = new Float32Array(14);
 const cw: ClothWorld = { air: { x: 0, z: 0, t: 0 }, floor: 0, legs: capL, body: capB, backX: 0, backZ: 1, midX: 0, midZ: 0, u: 1 };
-const rigid = (geo: BufferGeometry, mat: UberMaterial, ghost: boolean, order: number): Mesh => { const m = new Mesh(geo, mat); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = !ghost; m.renderOrder = order; return m; };
+const rigid = (geo: BufferGeometry, mat: UberMaterial, ghost: boolean, order: number): Mesh => { const m = new Rigid(geo, mat); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = !ghost; m.renderOrder = order; return m; };
 /** What the player holds, with the light twin that throws its shadow. */
 interface Held { mesh: Mesh; cast: Mesh | null; hi: BufferGeometry; lo: BufferGeometry }
 
@@ -139,7 +140,7 @@ export class ActorView {
 
   constructor(readonly id: number, readonly kind: ActorKind, a: Actor, private readonly x: ViewCtx) {
     this.look = LOOK[kind]; this.ghost = kind === 'echo';
-    this.mat = createUber(x.G, this.ghost ? 'ghost' : 'actor', x.q); this.matW = createUber(x.G, this.ghost ? 'ghost' : 'actor', x.q);
+    this.mat = createUber(x.G, 'body', x.q, this.ghost); this.matW = createUber(x.G, 'body', x.q, this.ghost);
     this.wear(kitKey(a)); const kit = this.skin.kit;
     this.rig = kit.rig; this.u = kit.rig.d.u; this.height = kit.height;
     this.body = new Body(this.rig, this.look.gait);

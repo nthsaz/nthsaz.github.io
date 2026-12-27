@@ -1,4 +1,5 @@
 import { BufferAttribute, CustomBlending, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial } from 'three';
+import { Glow } from '../core/glsl';
 import { GLSL_COMMON, type Globals } from '../core/materials';
 
 /** Flat marks on the ground: contact shadows, warnings, wave fronts, cracks and circles of light. Rewritten every frame. */
@@ -9,8 +10,8 @@ export class Decals {
   constructor(G: Globals, private readonly max: number, over = false) {
     const g = this.geo = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (k: string): InstancedBufferAttribute => { const a = new InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(DynamicDrawUsage); g.setAttribute(k, a); return a; }; this.at = at('at'); this.hue = at('hue'); this.arg = at('arg');
-    this.mat = new ShaderMaterial({
-      uniforms: { ...G }, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    this.mat = new Glow({
+      name: 'marcas', uniforms: { ...G }, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       vertexShader: /* glsl */`attribute vec4 at, hue, arg; varying vec2 vP; varying vec4 vH, vA; varying vec3 vWp; void main() { vP = position.xz; vH = hue; vA = vec4( arg.xyz, at.w ); vWp = at.xyz + position * at.w; gl_Position = projectionMatrix * viewMatrix * vec4( vWp, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vP; varying vec4 vH, vA; varying vec3 vWp;
@@ -26,15 +27,13 @@ void main() {
     float beat = 0.8 + 0.2 * sin( uTime * ( 9.0 + q * 16.0 ) ); a = ( rim * beat + fill + veins * ( 0.15 + q * 0.6 ) + ticks * 0.8 ) * ramp( 0.0, 0.08, q ) * vA.z; s = ( 0.46 + 0.22 * q ) * ramp( 1.0, 0.93, r ) * vA.z; c = mix( c, vec3( 1.0, 0.72, 0.4 ), ramp( 0.8, 1.0, q ) * 0.5 );
   } else if ( k == 2 ) { // travelling wave: q is the front, in radii
     float d = ( r - q ) * R; float head = exp( - sq( d / 0.16 ) ) * 2.4, tail = ( d < 0.0 ? exp( d * 0.95 ) : 0.0 ) * ( 0.25 + n.g * 0.8 ) * ( 0.45 + m.r * 0.7 ); a = ( head + tail * 0.8 ) * vA.z * ramp( 1.0, 0.88, r ); s = clamp( tail * 0.5, 0.0, 0.5 ) * vA.z;
-  } else if ( k == 3 ) { // circle of old writing
+  } else if ( k == 3 ) { // circle of old writing, and a ripple of light that leaves its middle
     float b1 = exp( - sq( ( r - 0.93 ) * R * 14.0 ) ), b2 = exp( - sq( ( r - 0.7 ) * R * 18.0 ) ); float gl = step( 0.25, fract( an * 3.8197 + uTime * 0.05 ) ) * step( 0.35, noiseLod( vec2( floor( an * 11.459 ) * 0.113, 0.3 ), 0.0 ).a ) * ramp( 0.07, 0.03, abs( r - 0.815 ) );
-    a = ( b1 + b2 * 0.8 + gl * 0.8 + exp( - r * r * 5.0 ) * 0.25 ) * vA.z;
+    a = ( b1 + b2 * 0.8 + gl * 0.8 + exp( - r * r * 5.0 ) * 0.25 + exp( - sq( ( r - q ) * 18.0 ) ) * ( 1.0 - q ) * 0.5 * step( 0.001, q ) ) * vA.z;
   } else { // glowing cracks that cool down
     float w = abs( n.r - 0.5 ) * 7.0 + abs( m.b - 0.5 ) * 1.6; float cr = ramp( 0.55, 0.1, w ) * ramp( 1.0, 0.35, r + ( m.r - 0.5 ) * 0.5 ); a = cr * power( 1.0 - q, 2.2 ) * 1.6 * vA.z; s = ( cr * 0.8 + ramp( 0.9, 0.1, r ) * 0.3 ) * ramp( 1.0, 0.5, q ) * vA.z; }
   float f = 1.0 - fogAmount( vWp, cameraPosition );
-  gl_FragColor = vec4( sane( c * a * f * 1.7 ), share( s * f ) );
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  gl_FragColor = finish( vec4( sane( c * a * f * 1.7 ), share( s * f ) ) );
 }`,
     });
     this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = over ? 72 : 57; this.mesh.matrixAutoUpdate = false;

@@ -41,7 +41,7 @@ export class Crowd {
       if (!seen && d > 13 && a !== p) { if (v.visible) v.setVisible(false); continue; }
       if (!v.visible) v.setVisible(true);
       v.update(a, a === p ? this.fightT > 0 : a.aggro, null);
-      v.setFar(cd > (BOSS.has(a.kind) ? 24 : x.q === 'baixa' ? 9 : 15)); v.setShadow(cd < (x.q === 'baixa' ? 15 : 28));
+      v.setFar(cd > (BOSS.has(a.kind) ? 24 : x.q === 'baixa' ? 9 : 15)); v.setShadow(cd < (BOSS.has(a.kind) ? 40 : x.q === 'baixa' ? 12 : 26));
       if (v.gone >= 1) v.setVisible(false);
     }
     this.fightT = danger ? 2.2 : Math.max(0, this.fightT - dt);

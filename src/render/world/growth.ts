@@ -1,4 +1,4 @@
-import { type BufferGeometry, DoubleSide, InstancedMesh, Matrix4, type Scene } from 'three';
+import { type BufferGeometry, InstancedMesh, Matrix4, type Mesh, type Scene } from 'three';
 import { BELLS, FLOORS, PICKUPS, PROPS } from '../../shared/world';
 import type { Quality } from '../api';
 import { toGeometry } from '../core/bake';
@@ -37,7 +37,7 @@ export class Growth {
   private readonly mats: UberMaterial[] = []; private readonly sets: { m: InstancedMesh; x: number; z: number; r: number; full: number; z0: number; z1: number }[] = [];
   private readonly geos: BufferGeometry[] = [];
   constructor(scene: Scene, G: Globals, q: Quality) {
-    const mat = createUber(G, 'world', q); mat.side = DoubleSide; mat.defines!.K_SWAY = ''; this.mats.push(mat);
+    const mat = createUber(G, 'sway', q); this.mats.push(mat);
     const yard: number[][] = [], bloom: number[][] = [], reed: number[][] = [], f = FLOORS.find(r => r.id === 'adro')!, want = q === 'alta' ? 2600 : q === 'media' ? 1500 : 520, clear = (x: number, z: number, m: number): boolean => PROPS.every(p => Math.hypot(p.x - x, p.z - z) > p.r + m) && BELLS.every(b => Math.hypot(b.x - x, b.z - z) > 1.25);
     for (let i = 0; yard.length < want && i < want * 6; i++) {
       const x = lerp(f.x0 + 0.35, f.x1 - 0.35, hash(i, 1, 71)), z = lerp(f.z0 + 0.4, f.z1 - 0.35, hash(i, 2, 71)), d = pathDist(x, z); if (d < 0.12) continue;
@@ -61,6 +61,7 @@ export class Growth {
       }
     }
   }
+  get sample(): Mesh | undefined { return this.sets[0]?.m; }
   /** Beds thin out with distance: the tufts of a bed are in random order, so any first part of them is evenly spread. */
   update(cx: number, cz: number): void { for (const s of this.sets) { s.m.visible = cz > s.z0 && cz < s.z1; if (s.m.visible) s.m.count = Math.ceil(s.full * lerp(1, 0.4, smooth(6, 26, Math.hypot(cx - s.x, cz - s.z) - s.r))); } }
   dispose(): void { for (const s of this.sets) { s.m.removeFromParent(); s.m.dispose(); } for (const g of this.geos) g.dispose(); for (const m of this.mats) m.dispose(); }

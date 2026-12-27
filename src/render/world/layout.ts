@@ -6,9 +6,9 @@ import { farChunks } from './far';
 import * as S from './stone';
 
 /** Where everything stands. The world is cut into chunks that are baked one by one, nearest first. */
-export interface Chunk { area: AreaId; x: number; z: number; r: number; y: number; /** seen from far away through the fog, where a plainer copy stands in */ far: boolean; /** always out of reach: one plain copy serves */ dim?: boolean; /** walls the great front hides from the distance */ inner?: boolean; build(b: Builder, as: Copy): void }
-/** near: everything. far: a plain stand-in. cast: only what throws a shadow, never drawn */
-export type Copy = 'near' | 'far' | 'cast';
+export interface Chunk { area: AreaId; x: number; z: number; r: number; y: number; /** seen from far away through the fog, where a plainer copy stands in */ far: boolean; /** always out of reach: one plain copy serves */ dim?: boolean; /** walls the great front hides from the distance */ inner?: boolean; /** walked ground without bevels and rubble takes over a few metres away */ mid?: boolean; /** half size of walked ground */ hx?: number; hz?: number; /** z of the walls that shut this room off: from outside it only its plain copy is ever drawn */ room?: [number, number]; /** stands in for the rooms behind the front while they are not drawn */ shell?: boolean; build(b: Builder, as: Copy): void }
+/** near: everything. mid: the same without bevels and rubble. far: a plain stand-in. cast: only what throws a shadow, never drawn */
+export type Copy = 'near' | 'mid' | 'far' | 'cast';
 /** Vertical plane segment the camera may not cross below `top`. axis 'x' = plane at constant x. */
 export interface Wall { axis: 'x' | 'z'; at: number; a: number; b: number; top: number; base: number; gate?: string }
 export interface Post { x: number; z: number; r: number; top: number }
@@ -186,6 +186,7 @@ landmark('catedral', 0, 0, -197, 62, true, b => {
   // buttresses with pinnacles stepping along the flanks
   for (const q of [-1, 1]) for (let z = -148; z > -250; z -= 8.2) { if ((z < -158 && z > -190) || (z < -198 && z > -210)) continue; const x = q * (z > -200 ? 21 : 25.8); mass(b, x - 1.3, x + 1.3, -8, 12.5, z - 0.8, z + 0.8, S.TONES.catedral.stone, 0.72); b.add(box(1.4, 4.2, 1.4, 0.05, 0.05).move(x, 14.4, z), surf(S.TONES.catedral.trim, L.ROCK, 0.8)); }
 });
+extras.push({ area: 'catedral', x: 0, y: 8, z: -174, r: 44, hx: 39, hz: 10, far: true, dim: true, shell: true, build: (b, as) => { if (as === 'cast') return; for (const q of [-1, 1]) b.stamp(piece('transept', () => S.transeptShell(S.TONES.catedral)), mat(q * 26, 4, -164.4, 0, q, 1, 1)); } });
 // stairs to the belfry ride on a bridge of masonry
 landmark('campanario', 0, 0, -262, 22, true, b => { const c = S.TONES.campanario.dark; for (let i = 0; i < 4; i++) { const z1 = -251.6 - i * 5.6; mass(b, -4.75, 4.75, -8, 3.9 + i * 1.86, z1 - 5.7, z1, c); } for (const q of [-1, 1]) for (const z of [-256, -267]) mass(b, q * 5.6 - 1, q * 5.6 + 1, -8, 6 + (z < -260 ? 3 : 0), z - 1.1, z + 1.1, S.TONES.campanario.stone, 0.7); });
 landmark('campanario', 0, 3, -296, 34, true, b => {
@@ -226,15 +227,15 @@ export function chunks(): Chunk[] {
     const n = Math.max(1, Math.round((f.z1 - f.z0) / SIZE));
     for (let i = 0; i < n; i++) {
       const z1 = f.z1 - ((f.z1 - f.z0) * i) / n, z0 = f.z1 - ((f.z1 - f.z0) * (i + 1)) / n, w = (f.x1 - f.x0) / 2, inside = (z: number): boolean => z >= z0 && z < z1 + (i === 0 ? 0.001 : 0);
-      out.push({ area: f.area, x: (f.x0 + f.x1) / 2, y: Math.max(f.y0, f.y1) + (f.area === 'catedral' ? 6 : 1), z: (z0 + z1) / 2, r: Math.hypot(w + 4, (z1 - z0) / 2 + 2, f.area === 'catedral' ? 11 : 3), far: f.area === 'catedral' && !isRamp(f), inner: true, build(b, as) {
+      out.push({ area: f.area, x: (f.x0 + f.x1) / 2, y: Math.max(f.y0, f.y1) + (f.area === 'catedral' ? 6 : 1), z: (z0 + z1) / 2, r: Math.hypot(w + 4, (z1 - z0) / 2 + 2, f.area === 'catedral' ? 11 : 3), far: f.area === 'catedral' && !isRamp(f), mid: f.area !== 'catedral' || isRamp(f), hx: w, hz: (z1 - z0) / 2, room: f.area !== 'catedral' || isRamp(f) ? undefined : f.z0 < -200 ? [-250.8, -200.8] : [-200.8, -143], inner: true, build(b, as) {
         for (const e of EDGES) if (e.floor === f) wallRun(b, e, z0 - (i === n - 1 ? 0.01 : 0), z1 + (i === 0 ? 0.01 : 0));
-        for (const p of PROPS) if (p.x >= f.x0 && p.x <= f.x1 && inside(p.z) && (as !== 'far' || p.kind === 'pillar')) prop(b, p);
-        b.ground = true; if (as === 'far') { flatFloor(b, f, z0, z1, 7); return; }
+        for (const p of PROPS) if (p.x >= f.x0 && p.x <= f.x1 && inside(p.z)) prop(b, p);
+        b.ground = true; if (as === 'far') { flatFloor(b, f, z0, z1, 3.6); return; }
         for (const s of BELLS) if (s.x >= f.x0 && s.x <= f.x1 && inside(s.z)) b.stamp(piece(`shrine${f.area}`, () => S.shrine(S.TONES[f.area])), mat(s.x, f.y0, s.z));
         for (const l of LEVERS) if (l.x >= f.x0 && l.x <= f.x1 && inside(l.z)) b.stamp(piece('lever', () => S.leverBase(S.TONES[f.area])), mat(l.x, f.y0, l.z, Math.PI / 2));
         if (as === 'cast') return;
-        dressing(b, f, z0, z1);
-        if (isRamp(f)) stairs(b, f); else { flatFloor(b, f, z0, z1); if (f.id === 'adro') slabs(b, z0, z1); } b.ground = false;
+        if (as === 'near') dressing(b, f, z0, z1);
+        if (isRamp(f)) stairs(b, f); else { flatFloor(b, f, z0, z1, as === 'mid' ? 2.2 : undefined); if (f.id === 'adro') slabs(b, z0, z1); } b.ground = false;
       } });
     }
   }

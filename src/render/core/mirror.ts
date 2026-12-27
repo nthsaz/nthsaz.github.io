@@ -3,10 +3,12 @@ import type { Globals } from './materials';
 
 /** Layer of the light stand-ins that throw shadows. The reflection draws the same ones. */
 export const CAST = 2;
+/** Layer of whatever is drawn once, very small, only to have it ready. All lights reach it, because their number is part of each program. */
+export const PROBE = 3, PROBE_SHADOW = 4;
 
 /** A real reflection for still water and polished floors: the stand-ins seen from below the surface, at half size. */
 export class Mirror {
-  private readonly target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
+  readonly target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
   private readonly cam = new PerspectiveCamera(); private readonly none = new DataTexture(new Uint8Array(4), 1, 1); private readonly flip = new Matrix4().makeScale(1, -1, 1); private readonly over = new Matrix4(); private readonly plane = new Vector4();
   constructor(private readonly G: Globals, private readonly k: number) { this.none.needsUpdate = true; this.cam.layers.set(CAST); this.cam.matrixAutoUpdate = false; this.cam.matrixWorldAutoUpdate = false; this.off(); }
   setSize(w: number, h: number): void { const f = Math.min(this.k, 900 / w); this.target.setSize(Math.max(8, Math.round(w * f)), Math.max(8, Math.round(h * f))); }

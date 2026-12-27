@@ -42,19 +42,19 @@ export class Kits {
       const m = BUILD[key]();
       setDetail(1);
       const geo = toGeometry(bakeAO(m.b.bake(), { cells: this.q === 'baixa' ? 44 : 60 }));
-      setDetail(this.q === 'baixa' ? 0.2 : 0.36, 0.085); const m2 = BUILD[key](); setDetail(1); const lo = m2.bones === m.bones ? toGeometry(bakeAO(m2.b.bake(), { cells: 34 })) : geo;
+      setDetail(this.q === 'baixa' ? 0.14 : 0.34, this.q === 'baixa' ? 0.16 : 0.09); const m2 = BUILD[key](); setDetail(1); const lo = m2.bones === m.bones ? toGeometry(bakeAO(m2.b.bake(), { cells: 34 })) : geo;
       this.kits.set(key, k = { geo, lo, rig: m.rig, cloths: m.cloths, bones: m.bones, height: m.height, extras: m.extras ?? [], tris: geo.index!.count / 3 });
     }
     return k;
   }
   arm(id: ArmId): ArmKit {
     let a = this.arms.get(id);
-    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildArm(id); setDetail(0.3, 0.03); const lo = toGeometry(buildArm(id).baked); setDetail(1); this.arms.set(id, a = { ...rest, geo: toGeometry(baked), lo }); }
+    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildArm(id); setDetail(0.2, this.q === 'baixa' ? 0.07 : 0.05); const lo = toGeometry(buildArm(id).baked); setDetail(1); this.arms.set(id, a = { ...rest, geo: toGeometry(baked), lo }); }
     return a;
   }
   shield(id: ShieldId): ShieldKit {
     let a = this.shields.get(id);
-    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildShield(id); setDetail(0.3, 0.05); const lo = toGeometry(buildShield(id).baked); setDetail(1); this.shields.set(id, a = { ...rest, geo: toGeometry(baked), lo }); }
+    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildShield(id); setDetail(0.2, 0.07); const lo = toGeometry(buildShield(id).baked); setDetail(1); this.shields.set(id, a = { ...rest, geo: toGeometry(baked), lo }); }
     return a;
   }
   /** Builds later, one per call of `work`. */
@@ -64,6 +64,8 @@ export class Kits {
     for (const k of shields) if (!this.shields.has(k)) this.queue.push(() => { this.shield(k); });
   }
   get pending(): number { return this.queue.length; }
+  /** What has been built so far, to ask another set for the same. */
+  get built(): [string[], ArmId[], ShieldId[]] { return [[...this.kits.keys()], [...this.arms.keys()], [...this.shields.keys()]]; }
   /** Runs one queued build. Returns false when nothing is left. */
   work(): boolean { const j = this.queue.shift(); j?.(); return !!j; }
   dispose(): void { for (const k of this.kits.values()) { k.geo.dispose(); k.lo.dispose(); } for (const a of [...this.arms.values(), ...this.shields.values()]) { a.geo.dispose(); a.lo.dispose(); } this.kits.clear(); this.arms.clear(); this.shields.clear(); this.queue.length = 0; }

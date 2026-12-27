@@ -12,6 +12,9 @@ export interface Renderer {
   setReducedMotion(on: boolean): void;
   /** 0.5..1, multiplies the drawing resolution on top of the quality's own limit; cheap, call right before render */
   setScale(k: number): void;
+  /** Readies whatever the next pictures and the first fights need: shaders above all. In small steps with a pause after each, so the page stays alive; `tell` hears how far it is.
+   * Resolves when render() will be quick, never rejects, and may be called again at any time, above all after setQuality. */
+  prepare(tell?: (done: number, total: number) => void): Promise<void>;
   /** title-screen cinematic orbit */
   setTitleMode(on: boolean): void;
   /** draws a slowly turning item preview into the given 2D canvas (inventory) */

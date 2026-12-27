@@ -1,6 +1,6 @@
 import { HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Quality } from '../api';
-import { GLSL_SAFE } from './glsl';
+import { GLSL_SAFE, Glow } from './glsl';
 import { fullTriangle } from './sky';
 
 const VERT = /* glsl */`varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
@@ -19,8 +19,8 @@ export class Post {
 
   constructor(private gl: WebGLRenderer, private q: Quality) {
     this.target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, samples: q === 'alta' ? 4 : 2, depthBuffer: true });
-    this.down = new ShaderMaterial({
-      uniforms: { t: { value: null }, px: { value: new Vector2() }, th: { value: 0 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
+    this.down = new Glow({
+      name: 'brilho-1', uniforms: { t: { value: null }, px: { value: new Vector2() }, th: { value: 0 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
       fragmentShader: /* glsl */`${GLSL_SAFE}
 uniform sampler2D t; uniform vec2 px; uniform float th; varying vec2 vUv;
 vec3 s( vec2 o ) { return min( vec3( 7.0 ), max( vec3( 0.0 ), texture2D( t, vUv + o * px ).rgb ) ); }
@@ -30,23 +30,23 @@ void main() { vec3 a = s( vec2( - 1.0, - 1.0 ) ), b = s( vec2( 1.0, - 1.0 ) ), c
     float l = max( m.r, max( m.g, m.b ) ); gl_FragColor = vec4( m * ramp( th * 0.7, th * 1.7, l ), 1.0 );
   } else gl_FragColor = vec4( ( a + b + c + d + e * 4.0 ) * 0.125, 1.0 ); }`,
     });
-    this.up = new ShaderMaterial({
-      uniforms: { t: { value: null }, base: { value: null }, px: { value: new Vector2() }, k: { value: 0.7 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
+    this.up = new Glow({
+      name: 'brilho-2', uniforms: { t: { value: null }, base: { value: null }, px: { value: new Vector2() }, k: { value: 0.7 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
       fragmentShader: /* glsl */`uniform sampler2D t, base; uniform vec2 px; uniform float k; varying vec2 vUv;
 vec3 s( float x, float y ) { return texture2D( t, vUv + vec2( x, y ) * px ).rgb; }
 void main() { vec3 c = s( 0.0, 0.0 ) * 4.0 + ( s( 1.0, 0.0 ) + s( - 1.0, 0.0 ) + s( 0.0, 1.0 ) + s( 0.0, - 1.0 ) ) * 2.0 + s( 1.0, 1.0 ) + s( - 1.0, 1.0 ) + s( 1.0, - 1.0 ) + s( - 1.0, - 1.0 );
   gl_FragColor = vec4( texture2D( base, vUv ).rgb + c / 16.0 * k, 1.0 ); }`,
     });
-    this.comp = new ShaderMaterial({
-      uniforms: { t: { value: null }, b: { value: null }, uB: { value: 0.6 }, uFx: { value: this.fx }, uT: { value: 0 }, uAsp: { value: 1.6 }, uLift: { value: this.lift }, uTint: { value: this.tint }, toneMappingExposure: { value: 1 } },
+    this.comp = new Glow({
+      name: 'imagem', uniforms: { t: { value: null }, b: { value: null }, uB: { value: 0.6 }, uFx: { value: this.fx }, uT: { value: 0 }, uAsp: { value: 1.6 }, uLift: { value: this.lift }, uTint: { value: this.tint }, uCut: { value: 0 }, toneMappingExposure: { value: 1 } },
       vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false,
       fragmentShader: /* glsl */`${GLSL_SAFE}
-uniform sampler2D t, b; uniform float uB, uT, uAsp; uniform vec4 uFx; uniform vec3 uLift, uTint; varying vec2 vUv;
+uniform sampler2D t, b; uniform float uB, uT, uAsp, uCut; uniform vec4 uFx; uniform vec3 uLift, uTint; varying vec2 vUv;
 #include <tonemapping_pars_fragment>
 void main() {
-  vec2 c = vUv - 0.5; vec3 col;
+  vec2 c = vUv - 0.5; vec3 col; float al = 1.0;
   if ( uFx.x > 0.001 ) { col = vec3( 0.0 ); for ( int i = 0; i < 5; i ++ ) { float k = 1.0 - uFx.x * float( i ) * 0.012; col += vec3( texture2D( t, 0.5 + c * ( k + uFx.x * 0.006 ) ).r, texture2D( t, 0.5 + c * k ).g, texture2D( t, 0.5 + c * ( k - uFx.x * 0.006 ) ).b ); } col *= 0.2; }
-  else col = texture2D( t, vUv ).rgb;
+  else { vec4 s = texture2D( t, vUv ); col = s.rgb; if ( uCut > 0.5 ) { al = s.a; col /= max( al, 0.004 ); } } // a portrait keeps its outline
   col = sane( col ) + sane( texture2D( b, vUv ).rgb ) * uB;
   col = ACESFilmicToneMapping( col * uTint );
   col = pow( max( vec3( 1e-6 ), col ), vec3( 1.0 / 2.2 ) );
@@ -57,7 +57,7 @@ void main() {
   float v = dot( c * vec2( min( uAsp, 1.6 ), 1.1 ), c * vec2( min( uAsp, 1.6 ), 1.1 ) );
   col *= 1.0 - ramp( 0.18, 1.0, v ) * 0.62 * uFx.w;
   float n = fract( sin( dot( gl_FragCoord.xy + fract( uT ) * 61.0, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
-  gl_FragColor = vec4( col + ( n - 0.5 ) * 0.014, 1.0 );
+  gl_FragColor = vec4( col + ( n - 0.5 ) * 0.014, al );
 }`,
     });
     this.quad.frustumCulled = false;
@@ -92,5 +92,15 @@ void main() {
     u.t.value = this.target.texture; u.b.value = src.texture; u.uB.value = this.bloom.strength / Math.max(1, n * 0.55); u.toneMappingExposure.value = exposure; u.uT.value = time;
     this.pass(this.comp, null);
   }
+  /** Finishes a small picture with a transparent ground the way the screen is finished, without bloom, vignette or tint. */
+  portrait(from: WebGLRenderTarget, to: WebGLRenderTarget, exposure: number): void {
+    const u = this.comp.uniforms; u.t.value = u.b.value = from.texture; u.uB.value = 0; u.uFx.value = NONE; u.uLift.value = ZERO; u.uTint.value = ONE; u.uCut.value = 1; u.toneMappingExposure.value = exposure; this.pass(this.comp, to); u.uFx.value = this.fx; u.uLift.value = this.lift; u.uTint.value = this.tint; u.uCut.value = 0;
+  }
+  /** Its three programs, each run once over a few pixels. */
+  samples(): { mat: ShaderMaterial; to: WebGLRenderTarget | null; go(): void }[] {
+    const small = this.levels[this.levels.length - 1] ?? null, pic = this.target.texture;
+    return [this.down, this.up, this.comp].map((mat, i) => { const to = i < 2 ? small : null; return { mat, to, go: () => { for (const k of ['t', 'b', 'base']) if (mat.uniforms[k]) mat.uniforms[k].value = pic; this.pass(mat, to); } }; });
+  }
   dispose(): void { this.target.dispose(); for (const l of this.levels) l.dispose(); this.down.dispose(); this.up.dispose(); this.comp.dispose(); this.quad.geometry.dispose(); }
 }
+const NONE = new Vector4(), ZERO = new Vector3(), ONE = new Vector3(1, 1, 1);

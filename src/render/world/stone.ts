@@ -1,4 +1,5 @@
 import { bakeAO } from '../core/bake';
+import { lancet, rose } from './glass';
 import { TAU, clamp, hash, lerp, sat, smooth } from '../core/math';
 import { type Baked, Builder, L, NONE, Part, type Surf, type V2, type V3, box, chain, cone, curve, ellipsoid, getDetail, join, lathe, loft, mixHex, prism, ring, rock, sheet, skinRings, surf, torus, tube } from '../core/sculpt';
 
@@ -32,12 +33,12 @@ export function archCurve(half: number, spring: number, rise: number, n = 7): V2
 const archHole = (x: number, half: number, base: number, spring: number, rise: number, n = 6): V2[] => { const a = archCurve(half, spring, rise, n).map(([p, q]) => [p + x, q] as V2); return [[x - half, base], ...a, [x + half, base]]; };
 /** Cuts an arched doorway into the bottom edge of an outline that runs left foot, over the top, right foot. */
 const doorway = (outline: V2[], half: number, spring: number, rise: number, n = 8): V2[] => { const y = outline[0][1]; return [...outline, [half, y], ...archCurve(half, spring, rise, n).reverse(), [-half, y]]; };
-/** Leaded window over a hole of `archHole`, split in two lights by a mullion. The shader draws lead, colours and the missing pieces from the local coordinates. */
-function glazing(b: Builder, x: number, half: number, base: number, spring: number, rise: number, z: number, seed: number): void {
+/** Leaded window over a hole of `archHole`, split in two lights by a mullion. */
+function glazing(b: Builder, x: number, half: number, base: number, spring: number, rise: number, z: number, seed: number, sides: number[]): void {
   if (solid) return;
   for (const q of [-1, 1]) {
-    const w = half / 2, a = archCurve(half - 0.05, spring - base, rise - 0.05, 5).slice(0, 6).map(([u, v]) => [u + w, v] as V2), o: V2[] = [[-w + 0.05, 0], ...a.map(([u, v]) => [Math.min(u, w - 0.04), v] as V2), [w - 0.04, 0]], g = prism(o, 0.02, 0); if (q > 0) g.map(v => { v[0] = -v[0]; }).flip();
-    b.add(at(g, x + q * w, base, z), surf((90 + ((seed * 37 + (q > 0 ? 53 : 0)) % 160)) << 16 | (90 + ((seed * 71) % 160)) << 8 | 128, L.NOISE, w / 4), { ao: 1 });
+    const w = half / 2, a = archCurve(half - 0.05, spring - base, rise - 0.05, 5).slice(0, 6).map(([u, v]) => [Math.min(u + w, w - 0.04), v] as V2), o: V2[] = [[-w + 0.05, 0], ...a, [w - 0.04, 0]].map(([u, v]) => [-q * u, v] as V2); if (q < 0) o.reverse();
+    lancet(b, w, spring - base + rise, o, seed * 2 + (q > 0 ? 1 : 0), sides, (u, v, d) => [x + q * w + u, base + v, z + d], plain);
   }
 }
 const lift = (pts: V2[], z: number): V3[] => pts.map(p => [p[0], p[1], z]);
@@ -223,7 +224,7 @@ export function yardWall(v: number, len: number, t: Tone): Baked {
       const o: V2[] = [[-len / 2, 0], ...jagged(-len / 2, len / 2, 0.32, 0.95, 5).reverse().reverse(), [len / 2, 0]]; b.add(prism(o, 0.46, 0.03).move(0, 0, -0.27), s); for (let i = 0; i < 6; i++) b.add(at(rock(0.2 + hash(i, 2, 1) * 0.12, 0.16, 0.18, 20 + i), lerp(-len / 2 + 0.5, len / 2 - 0.5, hash(i, 2, 3)), 0, 0.02 + hash(i, 2, 4) * 0.1 - 0.62 * (i % 2)), s);
     } else {
       b.add(at(box(len, 0.86, 0.46, 0.03), 0, 0.41, -0.27), s); const n = 4; for (let i = 0; i < n; i++) b.add(at(box(len / n - 0.03, 0.13, 0.6, 0.03), -len / 2 + (len / n) * (i + 0.5), 0.9 + (hash(v, i, 4) - 0.5) * 0.02, -0.27).rz((hash(v, i, 5) - 0.5) * 0.02), tr);
-      const bars = 12; for (let i = 1; i < bars; i++) { if (v === 1 && (i === 4 || i === 5)) continue; const x = -len / 2 + (len * i) / bars, lean = v === 1 && i > 5 ? 0.12 : 0; if (!plain) b.add(skinRings([ring([x, 0.94, -0.27], 0.014, 0.014, 3), ring([x + lean, 1.95, -0.27], 0.014, 0.014, 3), ring([x + lean, 1.96, -0.27], 0.034, 0.034, 3), ring([x + lean, 2.1, -0.27], 0.002, 0.002, 3)], {}), IRON); }
+      const bars = 12; for (let i = 1; i < bars; i++) { if (v === 1 && (i === 4 || i === 5)) continue; const x = -len / 2 + (len * i) / bars, lean = v === 1 && i > 5 ? 0.12 : 0; if (plain && !solid) b.add(skinRings([ring([x, 0.94, -0.27], 0.017, 0.017, 3), ring([x + lean, 2.08, -0.27], 0.008, 0.008, 3)], {}), IRON); else if (!plain) b.add(skinRings([ring([x, 0.94, -0.27], 0.014, 0.014, 3), ring([x + lean, 1.95, -0.27], 0.014, 0.014, 3), ring([x + lean, 1.96, -0.27], 0.034, 0.034, 3), ring([x + lean, 2.1, -0.27], 0.002, 0.002, 3)], {}), IRON); }
       for (const y of [1.1, 1.8]) b.add(at(box(len - 0.4, 0.035, 0.022, 0.004), 0.15, y, -0.27), IRON);
     }
     b.add(at(box(0.62, 1.3, 0.66, 0.035), -len / 2, 0.63, -0.27), s); b.add(at(box(0.78, 0.14, 0.82, 0.035), -len / 2, 1.33, -0.27), tr); b.add(at(box(0.6, 0.3, 0.64, 0.02, 0.12), -len / 2, 1.55, -0.27), tr); if (v !== 1) b.add(at(tinyBell(0.12, 8), -len / 2, 1.68, -0.27), PATINA);
@@ -248,6 +249,15 @@ export function boneWall(v: number, len: number, t: Tone, h = 3): Baked {
 }
 
 /** Cathedral bay `len` wide: great arch, blind triforium, ruined clerestory and a broken rib reaching over the nave. */
+/** A transept seen from outside, far away: the gable wall with its empty windows and the flank behind it. */
+export function transeptShell(t: Tone): Baked {
+  return make(b => {
+    const s = blocks(mixHex(t.stone, t.dark, 0.35)), hole = (x: number, half: number, y0: number, y1: number): V2[] => archHole(x, half, y0, y1, half * 1.5, 4);
+    b.add(prism([[-12, -4], [-12, 15.5], ...jagged(-11.8, 11.8, 11.2, 16.6, 87, 1.7), [12, 16.8], [12, -4]], 0.9, 0, [-7.6, 0, 7.6].flatMap(x => [hole(x, 1.1, 3.4, 7.4), hole(x, 1.5, 11, 9.4 + 1.8)].slice(0, 1))), s);
+    b.add(prism([[-10, -4], [-10, 16.8], ...jagged(-9.8, 9.8, 10.4, 15.6, 91, 1.7), [10, 13], [10, -4]], 0.9, 0, [-5.5, 0.6, 6].map(x => hole(x, 1.1, 3.4, 7.4))).ry(Math.PI / 2).move(11.8, 0, -10), s);
+    for (const x of [-12, -4, 4, 12]) b.add(box(1.5, 17, 1.7, 0, 0.7).move(x, 5, 0.5), s);
+  }, 40);
+}
 export function naveBay(v: number, len: number, t: Tone): Baked {
   return make(b => {
     const s = blocks(t.stone), tr = trimOf(t), k = blocks(t.dark), half = len / 2, ah = half - 0.85, spring = 4.6, rise = ah * 1.35, y1 = spring + rise + 0.7;
@@ -271,7 +281,7 @@ export function naveBay(v: number, len: number, t: Tone): Baked {
     const zb = -4.2, wh = 9.4, win = archHole(0, 0.95, 2.6, 6.2, 1.7, 6);
     b.add(prism([[-half, 0], [-half, wh], ...jagged(-half + 0.2, half - 0.2, wh - 1.4, wh + 0.8, 60 + v), [half, wh], [half, 0]], 0.7, 0.04, [win]).move(0, 0, zb - 0.35), blocks(mixHex(t.stone, t.dark, 0.6)));
     b.add(tube(lift(win.slice(1, -1), zb + 0.03), 0.09, 6), tr); b.add(tube([[0, 2.6, zb - 0.3], [0, 6.9, zb - 0.3]], 0.06, 5), tr); for (const y of [3.9, 5.2]) b.add(at(box(1.9, 0.05, 0.05, 0), 0, y, zb - 0.3), IRON);
-    glazing(b, 0, 0.95, 2.6, 6.2, 1.7, zb - 0.33, v + 1);
+    glazing(b, 0, 0.95, 2.6, 6.2, 1.7, zb - 0.33, v + 1, [1]);
     b.add(at(box(len, 0.1, 3.6, 0), 0, -0.05, -2.6), surf(t.dark, L.FLAGS, 0.8), { ao: 0.75 }); b.add(at(box(2.1, 0.75, 0.9, 0.05), v === 1 ? 0.6 : -0.7, 0.4, -3.3), k); b.add(at(box(2.3, 0.16, 1.1, 0.04), v === 1 ? 0.6 : -0.7, 0.84, -3.3), tr); candles(b, v === 1 ? 0.6 : -0.7, 0.92, -3.0, 6, 90 + v, 0.4);
     if (v === 2) for (let i = 0; i < 4; i++) b.add(at(rock(0.45 + hash(i, 3, 3) * 0.3, 0.4, 0.4, 70 + i), 0.5 + i * 0.55, 0, -1.9 - (i % 2) * 0.6), s);
   }, 74);
@@ -347,7 +357,7 @@ export function roseWall(t: Tone): Baked {
     b.add(torus(1.25, 0.2, 20, 6).rx(Math.PI / 2).move(0, cy, 0), tr); const alive = [1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0];
     for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU + 0.13, c = Math.cos(a), z = Math.sin(a), end = alive[i] ? R : 1.6 + hash(i, 4, 4) * 1.6; b.add(tube([[c * 1.3, cy + z * 1.3, 0], [c * end, cy + z * end, 0]], 0.12, 6), tr);
       if (alive[i]) { const m = a + TAU / 24; if (alive[(i + 1) % 12]) b.add(torus(0.98, 0.1, 14, 5).rx(Math.PI / 2).move(Math.cos(m) * 4.1, cy + Math.sin(m) * 4.1, 0), tr); } }
-    if (!solid) b.add(prism(circle.map(([x, y]) => [x * 0.99, (y - cy) * 0.99] as V2), 0.02, 0).move(0, cy, 0), surf(0xb4d280, L.NOISE, 1), { ao: 1 });
+    if (!solid) rose(b, cy, alive, 7, (x, y, z) => [x, y, z]);
   }, 86);
 }
 
@@ -372,7 +382,7 @@ export function lancetWall(t: Tone): Baked {
     b.add(prism(doorway([[-19.7, 0], [-19.7, 15], ...jagged(-19, -11, 17.5, 20.5, 14), [-10.6, 20.8], [0, H + 2], [9.6, 20.8], ...jagged(10, 19, 16, 20.6, 17), [19.7, 14], [19.7, 0]], 4.05, 3.7, 3.92, 9), 1.5, 0.07, [archHole(0, 2.4, 11, 16.4, 3.6, 7), ...wins.map(([x, w, y]) => archHole(x, w, 3.2, y - 2.6, 2.6, 6))]), s);
     for (const [w, r] of [[0.1, 0.2], [0.45, 0.13]]) for (const q of [-1, 1]) b.add(tube(lift(archCurve(4 + w, 3.7, 3.92 + w * 0.8, 10), q * 0.86), r, 6), tr);
     for (const [x, w, y] of [...wins, [0, 2.4, 19] as [number, number, number]]) { const y0 = x ? 3.2 : 11, sp = x ? y - 2.6 : 16.4, rs = x ? 2.6 : 3.6; for (const q of [-1, 1]) b.add(tube(lift(archHole(0, w + 0.08, y0, sp, rs, 6), 0).map(p => [p[0] + x, p[1], q * 0.8] as V3), 0.14, 6), tr); b.add(tube([[x, y0, 0], [x, sp + rs * 0.7, 0]], 0.1, 6), tr); for (let yy = y0 + 1.6; yy < sp; yy += 1.7) b.add(at(box(w * 2, 0.06, 0.06, 0), x, yy, 0), IRON);
-      glazing(b, x, w, y0, sp, rs, 0, Math.round(x) + 30); }
+      glazing(b, x, w, y0, sp, rs, 0, Math.round(x) + 30, [1, -1]); }
     for (const q of [-1, 1]) b.add(at(box(14.9, 0.36, 2, 0.08), q * 12.25, 2.6, 0), tr);
   }, 90);
 }

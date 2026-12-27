@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector4 } from 'three';
+import { Glow } from './glsl';
 import { GLSL_COMMON, type Globals } from './materials';
 
 /** Full-screen triangle geometry shared by the sky and every post pass. */
@@ -13,8 +14,8 @@ export interface Sky { mesh: Mesh; /** cloud cover, star amount, moon size (radi
 /** Night sky drawn behind everything: gradient, stars, broken cloud lit by an oversized pitted moon. */
 export function createSky(G: Globals, moonDir: { value: unknown }): Sky {
   const params = new Vector4(0.55, 0.6, 0.075, 1), bank = new Vector4();
-  const mat = new ShaderMaterial({
-    uniforms: { ...G, uSky: { value: params }, uBank: { value: bank }, uDisc: moonDir as { value: unknown } },
+  const mat = new Glow({
+    name: 'ceu', uniforms: { ...G, uSky: { value: params }, uBank: { value: bank }, uDisc: moonDir as { value: unknown } },
     depthWrite: false, depthTest: true, toneMapped: true,
     vertexShader: /* glsl */`varying vec3 vDir;
 void main() { vec4 p = inverse( projectionMatrix ) * vec4( position.xy, 1.0, 1.0 ); vDir = ( vec4( p.xyz / p.w, 0.0 ) * viewMatrix ).xyz; gl_Position = vec4( position.xy, 1.0, 1.0 ); }`,
@@ -62,9 +63,7 @@ void main() {
     }
     c = mix( c, fogTint( d ), low * uBank.x );
   }
-  gl_FragColor = vec4( sane( c ), 1.0 );
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  gl_FragColor = finish( vec4( sane( c ), 1.0 ) );
 }`,
   });
   const mesh = new Mesh(fullTriangle(), mat);

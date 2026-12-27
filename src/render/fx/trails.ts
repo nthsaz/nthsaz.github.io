@@ -1,32 +1,21 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, type Mesh } from 'three';
 import type { ActorView } from '../actors/view';
-import { GLSL_COMMON, type Globals } from '../core/materials';
+import type { Glow } from '../core/glsl';
 import { lerp, wrapPi } from '../core/math';
+import { RAY, rayMesh } from './rays';
 
 const POOL = 8, SEG = 44, KEEP = 0.15;
 interface Ribbon { owner: number; n: number; /** ax ay az bx by bz time */ p: Float32Array; hue: [number, number, number]; power: number; live: boolean }
 
 /** Ribbons behind cutting edges. Frames are joined along an arc around the fighter, so slow machines still see a curve. */
 export class Trails {
-  readonly mesh: Mesh; private readonly pool: Ribbon[] = []; private readonly pos: BufferAttribute; private readonly inf: BufferAttribute; private readonly mat: ShaderMaterial; private readonly geo: BufferGeometry;
-  constructor(G: Globals) {
+  readonly mesh: Mesh; private readonly pool: Ribbon[] = []; private readonly pos: BufferAttribute; private readonly inf: BufferAttribute; private readonly geo: BufferGeometry;
+  constructor(mat: Glow) {
     for (let i = 0; i < POOL; i++) this.pool.push({ owner: -1, n: 0, p: new Float32Array(SEG * 7), hue: [1, 1, 1], power: 1, live: false });
     const v = POOL * SEG * 2, idx: number[] = []; for (let r = 0; r < POOL; r++) for (let i = 0; i < SEG - 1; i++) { const a = (r * SEG + i) * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
-    const g = this.geo = new BufferGeometry(); g.setAttribute('position', this.pos = new BufferAttribute(new Float32Array(v * 3), 3).setUsage(DynamicDrawUsage) as BufferAttribute); g.setAttribute('inf', this.inf = new BufferAttribute(new Float32Array(v * 4), 4).setUsage(DynamicDrawUsage) as BufferAttribute); g.setIndex(idx);
+    const g = this.geo = new BufferGeometry(); g.setAttribute('position', this.pos = new BufferAttribute(new Float32Array(v * 3), 3).setUsage(DynamicDrawUsage) as BufferAttribute); g.setAttribute('at', this.inf = new BufferAttribute(new Float32Array(v * 4), 4).setUsage(DynamicDrawUsage) as BufferAttribute); g.setIndex(idx);
     const hue = new Float32Array(v * 4); g.setAttribute('hue', new BufferAttribute(hue, 4).setUsage(DynamicDrawUsage));
-    this.mat = new ShaderMaterial({
-      uniforms: { ...G }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-      vertexShader: `attribute vec4 inf, hue; varying vec4 vI, vH; varying vec3 vWp; void main() { vI = inf; vH = hue; vWp = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`,
-      fragmentShader: /* glsl */`${GLSL_COMMON}
-varying vec4 vI, vH; varying vec3 vWp;
-void main() { float u = vI.x, a = vI.y, n = noiseTex( vec2( vI.z * 0.9, u * 0.35 ) ).r; if ( a <= 0.001 ) discard;
-  float edge = ramp( 1.0, 0.93, u ) * ( exp( - ( 1.0 - u ) * 9.0 ) * 1.5 + sq( u ) * 0.42 ) * ( 0.55 + n * 0.8 );
-  gl_FragColor = vec4( sane( vH.rgb * edge * a * a * vH.a * ( 1.0 - fogAmount( vWp, cameraPosition ) ) ), 1.0 );
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`,
-    });
-    this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 66; this.mesh.matrixAutoUpdate = false;
+    g.setAttribute('arg', new BufferAttribute(new Float32Array(v * 4).map((_, i) => (i % 4 === 3 ? RAY.RIBBON : 0)), 4)); this.mesh = rayMesh(g, mat, 66);
   }
   private push(r: Ribbon, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: number): void { const p = r.p; if (r.n === SEG) { p.copyWithin(0, 7); r.n--; } const o = r.n++ * 7; p[o] = ax; p[o + 1] = ay; p[o + 2] = az; p[o + 3] = bx; p[o + 4] = by; p[o + 5] = bz; p[o + 6] = t; }
 
@@ -57,5 +46,5 @@ void main() { float u = vI.x, a = vI.y, n = noiseTex( vec2( vI.z * 0.9, u * 0.35
     });
     this.mesh.visible = any; if (any) { this.pos.needsUpdate = true; this.inf.needsUpdate = true; h.needsUpdate = true; }
   }
-  dispose(): void { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
+  dispose(): void { this.mesh.removeFromParent(); this.geo.dispose(); }
 }
