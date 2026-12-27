@@ -5,10 +5,10 @@ import type { Synth } from './synth';
 interface Bed { wind: number; f: number; q: number; gust: number; low: number; drone: number[]; droneG: number; whistle: number }
 /** What each place sounds like when nothing happens. No bells: the city's bells are silent until the player rings them. */
 const BEDS: Record<AreaId, Bed> = {
-  adro: { wind: .11, f: 380, q: .7, gust: .5, low: .12, drone: [73.4, 110], droneG: .03, whistle: 0 },
-  necropole: { wind: .045, f: 260, q: .6, gust: .3, low: .3, drone: [69.3, 103.8], droneG: .034, whistle: 0 },
-  catedral: { wind: .05, f: 820, q: 2.2, gust: .35, low: .1, drone: [110, 164.8, 220], droneG: .02, whistle: 0 },
-  campanario: { wind: .2, f: 520, q: .9, gust: .75, low: .16, drone: [73.4], droneG: .018, whistle: .035 },
+  adro: { wind: .055, f: 380, q: .7, gust: .5, low: .03, drone: [73.4, 110], droneG: .012, whistle: 0 },
+  necropole: { wind: .034, f: 300, q: .6, gust: .3, low: .065, drone: [69.3, 103.8], droneG: .013, whistle: 0 },
+  catedral: { wind: .034, f: 820, q: 2.2, gust: .35, low: .03, drone: [110, 164.8, 220], droneG: .01, whistle: 0 },
+  campanario: { wind: .1, f: 520, q: .9, gust: .75, low: .045, drone: [73.4], droneG: .009, whistle: .022 },
 };
 export const ROOMS: Record<AreaId, [seconds: number, dark: number, early: number, wet: number]> = {
   adro: [1.3, .55, .1, .16], necropole: [1.9, .62, .16, .24], catedral: [4.2, .42, .2, .42], campanario: [2.3, .4, .14, .22],

@@ -5,14 +5,14 @@ import type { BossKind } from '../../shared/types';
  *  `form` lists the bars of a part by name; '.' is an empty bar. */
 export type Instrument = 'baixo' | 'cordas' | 'coro' | 'orgao' | 'cravo' | 'metais' | 'tremolo' | 'tambor' | 'aro' | 'pa' | 'sino';
 export interface Part { inst: Instrument; /** 0 always, 1 from phase 2, 2 when the boss is almost down */ layer: 0 | 1 | 2; g: number; form: string; bars: Record<string, string> }
-export interface Score { name: string; /** seconds */ step: number; steps: number; parts: Part[] }
+export interface Score { name: string; /** brings every piece to the same measured loudness, under the sounds of the fight */ level: number; /** seconds */ step: number; steps: number; parts: Part[] }
 
 const repeat = (s: string, n: number) => Array(n).fill(s).join(' ');
 const hold = (chord: string, n: number) => [chord, ...Array(n - 1).fill('-')].join(' ');
 
 /** Osório, o Coveiro: a dirge in twelve, at the pace of a man digging. The spade bites, drags and throws in the rhythm section. */
 const coveiro: Score = {
-  name: 'Mais uma cova', step: .252, steps: 12,
+  name: 'Mais uma cova', level: .38, step: .252, steps: 12,
   parts: [
     { inst: 'baixo', layer: 0, g: .5, form: 'A B C D A B E F', bars: {
       A: 'D2 - . D2 . Eb2 D2 - . C2 . Eb2', B: 'D2 - . D2 . Eb2 D2 - . F2 . Eb2', C: 'Bb1 - . Bb1 . C2 Bb1 - . A1 . C2',
@@ -35,7 +35,7 @@ const coveiro: Score = {
 
 /** Abadessa Inês: an office for one voice. In phase 1 she calls and two bars pass with no answer. In phase 2 something answers. */
 const abadessa: Score = {
-  name: 'Ofício sem resposta', step: .139, steps: 16,
+  name: 'Ofício sem resposta', level: .48, step: .139, steps: 16,
   parts: [
     { inst: 'orgao', layer: 0, g: .2, form: 'A A C A B C D D', bars: { A: hold('E2+E3+G3+B3', 16), B: hold('A1+E3+A3+C4', 16), C: hold('F2+F3+A3+C4', 16), D: hold('B1+D#3+F#3+A3', 16) } },
     { inst: 'cravo', layer: 0, g: .22, form: 'A A C A B C D E', bars: {
@@ -56,7 +56,7 @@ const abadessa: Score = {
 
 /** O Rei sem Badalo: five beats, and the first eighth of every bar is a hole where a bell should be. In phase 2 it strikes. */
 const rei: Score = {
-  name: 'A nota que falta', step: .187, steps: 10,
+  name: 'A nota que falta', level: .38, step: .187, steps: 10,
   parts: [
     { inst: 'baixo', layer: 0, g: .48, form: 'A A B D A A C E B B C D A E D D', bars: {
       A: '. D2 D2 . D2 . D2 C2 D2 F2', B: '. Bb1 Bb1 . Bb1 . Bb1 A1 Bb1 D2', C: '. G1 G1 . G1 . G1 A1 Bb1 D2', D: '. A1 A1 . A1 . C#2 E2 G2 E2', E: '. Eb2 Eb2 . Eb2 . G2 Eb2 Bb1 Eb2' } },
@@ -80,7 +80,7 @@ const rei: Score = {
 
 /** Title screen: the tune that never reaches its last note. */
 const titulo: Score = {
-  name: 'Adro do Silêncio', step: .235, steps: 16,
+  name: 'Adro do Silêncio', level: 2.5, step: .235, steps: 16,
   parts: [
     { inst: 'cordas', layer: 0, g: .1, form: 'A . C . E . G .', bars: {
       A: hold('D3+A3', 16), C: hold('Bb2+F3', 16), E: hold('G2+D3', 16), G: `${hold('Eb3+Bb3', 8)} ${hold('A2+E3', 8)}` } },

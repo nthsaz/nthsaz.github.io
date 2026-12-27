@@ -17,27 +17,29 @@ const hit: Sound = (s, out, t, { w }) => {
   const k = rnd(.93, 1.07);
   s.hiss(out, t, { type: 'highpass', f: 2400 * k, q: .6, a: .001, d: .022, g: .4 });
   s.hiss(out, t, { type: 'lowpass', f: 1500 * k, to: 240, q: .9, a: .002, d: .1 + w * .07, g: .75 });
+  s.hiss(out, t, { f: (1250 - w * 350) * k, q: .9, a: .001, d: .055 + w * .03, g: .6 });
   return s.tone(out, t, { f: (175 - w * 50) * k, to: 46, a: .002, d: .13 + w * .12, g: .6 + w * .35 });
 };
 
 export const SFX = {
   swing: (s, out, t, { w }) => {
     const d = .15 + w * .2, k = rnd(.92, 1.08);
-    s.hiss(out, t, { f: (900 - w * 520) * k, mid: (2600 - w * 1700) * k, to: (700 - w * 430) * k, q: 1.1, a: d * .4, d: d * .8, g: .34 + w * .16 });
-    return w > .45 ? s.hiss(out, t, { type: 'lowpass', f: 160, mid: 420, to: 90, q: .8, a: d * .45, d, g: .5 * w, brown: true }) : t + d * 1.2;
+    s.hiss(out, t, { f: (900 - w * 520) * k, mid: (2600 - w * 1700) * k, to: (700 - w * 430) * k, q: 1.1, a: d * .4, d: d * .8, g: .74 + w * .3 });
+    return w > .45 ? s.hiss(out, t, { type: 'lowpass', f: 160, mid: 420, to: 90, q: .8, a: d * .45, d, g: .8 * w, brown: true }) : t + d * 1.2;
   },
   hit,
   hitArmor: (s, out, t, { w }) => { s.metal(out, t, (610 - w * 330) * rnd(.95, 1.05), .3, PLATE); return hit(s, out, t, { w }); },
   crit: (s, out, t, { w }) => {
     s.hiss(out, t, { type: 'highpass', f: 1800, q: .7, a: .001, d: .05, g: .55 });
-    s.tone(out, t, { f: 120, to: 32, a: .002, d: .42, g: .95 });
-    s.metal(out, t + .012, 392, .22, FERRUM);
-    return hit(s, out, t, { w: Math.max(w, .6) });
+    s.tone(out, t, { f: 120, to: 32, a: .002, d: .42, g: .6 });
+    hit(s, out, t, { w: Math.max(w, .6) });
+    return s.metal(out, t + .012, 392, .22, FERRUM);
   },
   hurt: (s, out, t, { w }) => {
     s.hiss(out, t, { type: 'lowpass', f: 900, to: 160, q: 1.2, a: .002, d: .16, g: .8 });
+    s.hiss(out, t, { f: 1150, to: 620, q: .8, a: .002, d: .1 + w * .05, g: .85 });
     s.tone(out, t, { f: 110, to: 38, a: .003, d: .24 + w * .16, g: .9 });
-    return s.tone(out, t + .02, { f: 233, to: 196, type: 'triangle', a: .02, d: .22, g: .1 }); // breath knocked out
+    return s.tone(out, t + .02, { f: 466, to: 392, type: 'triangle', a: .02, d: .2, g: .12 }); // breath knocked out
   },
   blocked: (s, out, t, { w }) => {
     s.hiss(out, t, { f: 1700, q: .8, a: .001, d: .04, g: .5 });
@@ -56,12 +58,12 @@ export const SFX = {
     return s.tone(out, t, { f: 98, to: 30, a: .003, d: .55, g: .85 });
   },
   dodge: (s, out, t) => {
-    s.hiss(out, t, { f: 420, mid: 1250, to: 300, q: .7, a: .06, d: .2, g: .24 });
-    s.hiss(out, t + .2, { type: 'lowpass', f: 420, to: 120, a: .004, d: .09, g: .32, brown: true });
-    return s.tone(out, t + .2, { f: 92, to: 52, a: .003, d: .08, g: .2 });
+    s.hiss(out, t, { f: 420, mid: 1250, to: 300, q: .7, a: .06, d: .2, g: .5 });
+    s.hiss(out, t + .2, { type: 'lowpass', f: 900, to: 160, a: .004, d: .09, g: .4 });
+    return s.tone(out, t + .2, { f: 92, to: 52, a: .003, d: .08, g: .35 });
   },
   step: (s, out, t, { w, area = 'adro' }) => {
-    const k = rnd(.88, 1.12), g = .55 + w * .5;
+    const k = rnd(.88, 1.12), g = 1.4 + w * 1.1;
     if (area === 'necropole') { // standing water
       s.hiss(out, t, { f: 760 * k, mid: 2300 * k, to: 1100, q: .8, a: .012, d: .13, g: .13 * g });
       for (let i = 0; i < 2; i++) { const f = rnd(700, 1500); s.tone(out, t + rnd(.03, .12), { f, to: f * 1.5, a: .003, d: .04, g: .035 * g }); }
@@ -69,7 +71,7 @@ export const SFX = {
     }
     if (area === 'adro') { // wet earth and gravel
       s.hiss(out, t, { type: 'lowpass', f: 620 * k, to: 200, a: .004, d: .075, g: .24 * g });
-      for (let i = 0; i < 3; i++) s.hiss(out, t + rnd(0, .06), { f: rnd(1800, 3600), q: 3, a: .001, d: .014, g: .05 * g });
+      for (let i = 0; i < 3; i++) s.hiss(out, t + rnd(0, .06), { f: rnd(1300, 3200), q: 2, a: .001, d: .02, g: .13 * g });
       return s.tone(out, t, { f: 88 * k, to: 55, d: .06, g: .2 * g });
     }
     s.hiss(out, t, { f: (area === 'campanario' ? 1500 : 2300) * k, q: 1.6, a: .001, d: .024, g: .24 * g }); // flagstones
@@ -81,16 +83,16 @@ export const SFX = {
     [293.66, 440, 587.33, 739.99].forEach((f, i) => s.tone(out, t + .22 + i * .05, { f, a: .2, hold: .1, d: .75, g: .13 - i * .02 }));
     return s.hiss(out, t + .2, { f: 3800, mid: 6200, to: 5000, q: 2.5, a: .3, d: .7, g: .035 });
   },
-  noFlask: (s, out, t) => { s.tone(out, t, { f: 1250, to: 1180, a: .001, d: .06, g: .08 }); return s.tone(out, t + .09, { f: 940, to: 880, a: .001, d: .09, g: .08 }); },
-  winded: (s, out, t) => { s.hiss(out, t, { f: 520, mid: 900, to: 380, q: 1.4, a: .07, d: .2, g: .2 }); return s.tone(out, t, { f: 98, to: 82, type: 'triangle', a: .01, d: .14, g: .16 }); },
+  noFlask: (s, out, t) => { s.tone(out, t, { f: 1250, to: 1180, a: .001, d: .06, g: .2 }); return s.tone(out, t + .09, { f: 940, to: 880, a: .001, d: .09, g: .2 }); },
+  winded: (s, out, t) => { s.hiss(out, t, { f: 620, mid: 1100, to: 420, q: 1.4, a: .07, d: .2, g: .5 }); return s.tone(out, t, { f: 98, to: 82, type: 'triangle', a: .01, d: .14, g: .25 }); },
   pickup: (s, out, t) => {
     for (const [i, f] of [440, 659.26].entries()) { s.tone(out, t + i * .11, { f, a: .003, d: .6, g: .2 }); s.tone(out, t + i * .11, { f: f * 3.01, a: .002, d: .16, g: .06 }); }
     return s.tone(out, t + .22, { f: 880, a: .004, d: .9, g: .12 });
   },
-  souls: (s, out, t) => { s.tone(out, t, { f: 415, to: 830, a: .09, d: .4, g: .045 }); return s.hiss(out, t, { f: 700, mid: 1900, to: 1300, q: 3.5, a: .14, d: .42, g: .12 }); },
+  souls: (s, out, t) => { s.tone(out, t, { f: 415, to: 830, a: .09, d: .4, g: .11 }); return s.hiss(out, t, { f: 700, mid: 1900, to: 1300, q: 3.5, a: .14, d: .42, g: .3 }); },
   levelUp: (s, out, t) => {
-    [293.66, 440, 587.33, 698.46].forEach((f, i) => s.bell(out, t + i * .13, f, .15, 2.2));
-    s.tone(out, t, { f: 73.4, a: .5, hold: .4, d: 1.4, g: .3 });
+    [293.66, 440, 587.33, 698.46].forEach((f, i) => s.bell(out, t + i * .13, f, .11, 2.2));
+    s.tone(out, t, { f: 73.4, a: .5, hold: .4, d: 1.4, g: .16 });
     return t + 2.8;
   },
   forged: (s, out, t) => {
@@ -104,7 +106,7 @@ export const SFX = {
     s.metal(out, t + .55, 98, .5, PLATE);
     return s.tone(out, t + .55, { f: 74, to: 35, a: .004, d: .6, g: .7 });
   },
-  lockOn: (s, out, t) => { s.tone(out, t, { f: 1174, a: .002, d: .05, g: .07 }); return s.tone(out, t + .045, { f: 1568, a: .002, d: .07, g: .06 }); },
+  lockOn: (s, out, t) => { s.tone(out, t, { f: 1174, a: .002, d: .05, g: .18 }); return s.tone(out, t + .045, { f: 1568, a: .002, d: .07, g: .15 }); },
   roar: (s, out, t) => {
     for (const k of [1, 1.013, .5]) s.tone(out, t, { f: 78 * k, to: 49 * k, type: 'sawtooth', a: .16, hold: .35, d: 1, g: .11 });
     s.hiss(out, t, { type: 'lowpass', f: 300, mid: 900, to: 140, q: 1.4, a: .2, hold: .3, d: 1.1, g: .5, brown: true });
@@ -112,19 +114,21 @@ export const SFX = {
   },
   phase: (s, out, t) => {
     s.hiss(out, t, { f: 300, to: 4200, q: .8, a: .85, d: .12, g: .28 });
-    s.bell(out, t + .85, 110, .5, 5, 1);
-    return s.tone(out, t + .85, { f: 55, to: 26, a: .004, d: 1.3, g: .8 });
+    s.tone(out, t + .85, { f: 55, to: 26, a: .004, d: 1.3, g: .45 });
+    return s.bell(out, t + .85, 110, .34, 5, 1);
   },
-  toll: (s, out, t) => s.bell(out, t, TOLL, .62, 9),
-  tollSoft: (s, out, t) => s.bell(out, t, TOLL, .3, 7),
+  toll: (s, out, t) => s.bell(out, t, TOLL, .4, 9),
+  tollSoft: (s, out, t) => s.bell(out, t, TOLL, .24, 7),
   death: (s, out, t) => {
-    s.tone(out, t, { f: 92, to: 28, a: .005, d: 1.6, g: .85 });
-    s.hiss(out, t, { type: 'lowpass', f: 700, to: 60, a: .01, d: 1.4, g: .5, brown: true });
-    return s.bell(out, t + .35, TOLL / 2, .5, 7, .9); // the bell that can't finish the note
+    s.tone(out, t, { f: 92, to: 28, a: .005, d: 1.6, g: .5 });
+    s.hiss(out, t, { type: 'lowpass', f: 700, to: 60, a: .01, d: 1.4, g: .5, brown: true }); s.hiss(out, t, { f: 900, to: 240, q: .8, a: .003, d: .35, g: .5 });
+    s.bell(out, t + .36, TOLL * 2, .1, 3, 1);
+    return s.bell(out, t + .35, TOLL / 2, .34, 7, .9); // the bell that can't finish the note
   },
   fall: (s, out, t, { w }) => {
     s.hiss(out, t, { f: 900, mid: 520, to: 240, q: 2.4, a: .05, d: .5, g: .16 });
     s.hiss(out, t + .24, { type: 'lowpass', f: 420 - w * 200, to: 70, a: .004, d: .22 + w * .3, g: .55 + w * .3, brown: true });
+    s.hiss(out, t + .24, { f: 1000 - w * 300, to: 420, q: .8, a: .003, d: .12 + w * .1, g: .45 });
     return s.tone(out, t + .24, { f: 84 - w * 26, to: 34, a: .004, d: .2 + w * .3, g: .4 + w * .4 });
   },
   echo: (s, out, t) => {
@@ -132,21 +136,21 @@ export const SFX = {
     [587.33, 880, 1174.66].forEach((f, i) => s.tone(out, t + .1 * i, { f: f * .5, to: f, a: .75, d: .5, g: .06 }));
     return s.bell(out, t + .95, TOLL * 4, .2, 3.5);
   },
-  echoGone: (s, out, t) => { s.tone(out, t, { f: 880, to: 440, a: .05, d: .9, g: .06 }); return s.hiss(out, t, { f: 4200, to: 500, q: 3, a: .05, d: .9, g: .09 }); },
-  rise: (s, out, t) => { s.hiss(out, t, { f: 260, mid: 900, to: 500, q: 1.6, a: .5, d: .8, g: .12 }); return s.bell(out, t + .3, TOLL, .13, 4); },
+  echoGone: (s, out, t) => { s.tone(out, t, { f: 880, to: 440, a: .05, d: .9, g: .13 }); return s.hiss(out, t, { f: 4200, to: 500, q: 3, a: .05, d: .9, g: .2 }); },
+  rise: (s, out, t) => { s.hiss(out, t, { f: 260, mid: 900, to: 500, q: 1.6, a: .5, d: .8, g: .3 }); s.bell(out, t + .3, TOLL * 2, .06, 3); return s.bell(out, t + .3, TOLL, .13, 4); },
   // ---- menus ----
-  move: (s, out, t) => { s.hiss(out, t, { f: 2600, q: 3, a: .001, d: .014, g: .1 }); return s.tone(out, t, { f: 1046, a: .001, d: .03, g: .045 }); },
-  ok: (s, out, t) => { s.hiss(out, t, { f: 1900, q: 2, a: .001, d: .02, g: .12 }); s.tone(out, t, { f: 1760, a: .001, d: .09, g: .05 }); return s.tone(out, t, { f: 587.33, a: .002, d: .16, g: .12 }); },
-  back: (s, out, t) => { s.hiss(out, t, { f: 1300, q: 2, a: .001, d: .02, g: .1 }); return s.tone(out, t, { f: 440, to: 392, a: .002, d: .12, g: .1 }); },
-  denied: (s, out, t) => { s.tone(out, t, { f: 164.8, type: 'triangle', a: .003, d: .07, g: .2 }); return s.tone(out, t + .1, { f: 146.8, type: 'triangle', a: .003, d: .12, g: .2 }); },
+  move: (s, out, t) => { s.hiss(out, t, { f: 2600, q: 3, a: .001, d: .018, g: .24 }); return s.tone(out, t, { f: 1046, a: .001, d: .045, g: .13 }); },
+  ok: (s, out, t) => { s.hiss(out, t, { f: 1900, q: 2, a: .001, d: .02, g: .2 }); s.tone(out, t, { f: 1760, a: .001, d: .09, g: .09 }); return s.tone(out, t, { f: 587.33, a: .002, d: .16, g: .2 }); },
+  back: (s, out, t) => { s.hiss(out, t, { f: 1300, q: 2, a: .001, d: .02, g: .2 }); return s.tone(out, t, { f: 440, to: 392, a: .002, d: .12, g: .24 }); },
+  denied: (s, out, t) => { for (const [i, f] of [329.6, 293.7].entries()) { s.tone(out, t + i * .1, { f: f / 2, type: 'triangle', a: .003, d: .07 + i * .05, g: .16 }); s.tone(out, t + i * .1, { f, type: 'triangle', a: .003, d: .07 + i * .05, g: .2 }); } return t + .23; },
 } satisfies Record<string, Sound>;
 export type SfxName = keyof typeof SFX;
 
 export const HAZARD_SFX: Record<HazardKind, Sound> = {
   shockwave: (s, out, t) => {
-    s.tone(out, t, { f: 78, to: 24, a: .004, d: .75, g: 1 });
-    s.hiss(out, t, { type: 'lowpass', f: 1100, to: 70, q: .9, a: .006, d: .7, g: .8, brown: true });
-    let end = t; for (let i = 0; i < 7; i++) end = s.hiss(out, t + .12 + i * rnd(.04, .09), { f: rnd(900, 2600), q: 4, a: .001, d: .03, g: .13 }); // falling grit
+    s.tone(out, t, { f: 78, to: 24, a: .004, d: .75, g: .75 });
+    s.hiss(out, t, { type: 'lowpass', f: 1100, to: 70, q: .9, a: .006, d: .7, g: .8, brown: true }); s.hiss(out, t, { f: 800, to: 300, q: .7, a: .004, d: .3, g: .7 });
+    let end = t; for (let i = 0; i < 7; i++) end = s.hiss(out, t + .12 + i * rnd(.04, .09), { f: rnd(900, 2600), q: 4, a: .001, d: .03, g: .28 }); // falling grit
     return end + .5;
   },
   pillar: (s, out, t) => {
@@ -154,12 +158,12 @@ export const HAZARD_SFX: Record<HazardKind, Sound> = {
     s.tone(out, t, { f: 58, to: 116, a: .02, d: .4, g: .5 });
     return s.metal(out, t, 440 * rnd(.97, 1.03), .16, [[.5, .5, .8], [1, .5, .7], [1.19, .5, .55], [2, .5, .3], [3, .2, .16]]);
   },
-  bolt: (s, out, t) => { s.tone(out, t, { f: 988, to: 247, type: 'triangle', a: .01, d: .38, g: .16 }); return s.hiss(out, t, { f: 3400, to: 700, q: 2, a: .015, d: .36, g: .28 }); },
-  arrow: (s, out, t) => { s.tone(out, t, { f: 196, to: 98, type: 'triangle', a: .001, d: .08, g: .3 }); return s.hiss(out, t + .01, { f: 3600, to: 2100, q: 7, a: .02, d: .26, g: .3 }); },
+  bolt: (s, out, t) => { s.tone(out, t, { f: 988, to: 247, type: 'triangle', a: .01, d: .38, g: .26 }); return s.hiss(out, t, { f: 3400, to: 700, q: 2, a: .015, d: .36, g: .48 }); },
+  arrow: (s, out, t) => { s.tone(out, t, { f: 196, to: 98, type: 'triangle', a: .001, d: .08, g: .45 }); return s.hiss(out, t + .01, { f: 3600, to: 2100, q: 5, a: .02, d: .26, g: .62 }); },
   gravehand: (s, out, t) => {
     s.hiss(out, t, { type: 'lowpass', f: 240, mid: 500, to: 80, q: 1.2, a: .05, d: .5, g: .9, brown: true });
-    for (let i = 0; i < 4; i++) s.hiss(out, t + rnd(0, .25), { type: 'lowpass', f: rnd(400, 900), a: .002, d: .05, g: .2 });
-    return s.tone(out, t, { f: 66, to: 104, type: 'sawtooth', a: .08, d: .45, g: .1 });
+    for (let i = 0; i < 4; i++) s.hiss(out, t + rnd(0, .25), { f: rnd(600, 1500), q: 1, a: .002, d: .06, g: .55 });
+    return s.tone(out, t, { f: 66, to: 104, type: 'sawtooth', a: .08, d: .45, g: .16 });
   },
 };
 

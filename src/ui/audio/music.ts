@@ -47,7 +47,7 @@ class Band {
     switch (i) {
       case 'baixo': for (const f of fs) {
         const lp = s.filter('lowpass', 1500, 2.2, out); lp.frequency.setValueAtTime(1500, t); lp.frequency.exponentialRampToValueAtTime(320, t + Math.min(.3, dur + .1));
-        this.held(lp, t, f, dur * .86, each * .5, { spread: [-6, 6], a: .008, r: .06 }); this.held(out, t, f, dur * .86, each * .55, { type: 'sine', spread: [0], a: .008, r: .07 });
+        this.held(lp, t, f, dur * .86, each * .5, { spread: [-6, 6], a: .008, r: .06 }); this.held(out, t, f, dur * .86, each * .3, { type: 'sine', spread: [0], a: .008, r: .07 });
       } break;
       case 'cordas': { const lp = s.filter('lowpass', 1700, .6, out); for (const f of fs) this.held(lp, t, f, dur, each * .42, { spread: [-8, 1, 9], a: .09, r: .22, vibrato: 7 }); break; }
       case 'coro': for (const f of fs) this.held(out, t, f, dur, each * .5, { wave: this.vowel(f), spread: [-9, 8], a: .16, r: .3, vibrato: 16 }); break;
@@ -57,7 +57,7 @@ class Band {
       case 'cravo': for (const f of fs) { s.tone(out, t, { f, wave: this.harp, a: .002, d: .85, g: each * .8 }); s.hiss(out, t, { f: 3200, q: 1.5, a: .001, d: .012, g: each * .3 }); } break;
       case 'tremolo': { const bow = s.gain(.6, out), l = s.ctx.createOscillator(), d = s.gain(.4, bow.gain as unknown as AudioNode); l.frequency.value = 11.5; l.connect(d); l.start(t); l.stop(t + dur + .4); s.started.push(l);
         const lp = s.filter('lowpass', 3200, .7, bow); for (const f of fs) this.held(lp, t, f, dur, each * .4, { spread: [-7, 7], a: dur * .4, r: .2 }); break; }
-      case 'tambor': s.tone(out, t, { f: hard ? 118 : 104, to: hard ? 40 : 48, a: .002, d: hard ? .46 : .24, g: g * (hard ? 1.15 : .55) }); s.hiss(out, t, { type: 'lowpass', f: hard ? 1500 : 800, to: 160, a: .001, d: .07, g: g * (hard ? .6 : .24) }); break;
+      case 'tambor': s.tone(out, t, { f: hard ? 118 : 104, to: hard ? 40 : 48, a: .002, d: hard ? .46 : .24, g: g * (hard ? .7 : .4) }); s.hiss(out, t, { type: 'lowpass', f: hard ? 1500 : 900, to: 160, a: .001, d: .07, g: g * (hard ? .8 : .4) }); break;
       case 'aro': s.hiss(out, t, { f: hard ? 2100 : 1700, q: 1.4, a: .001, d: hard ? .06 : .032, g: g * (hard ? 1 : .55) }); s.tone(out, t, { f: 415, to: 330, a: .001, d: .03, g: g * .3 }); break;
       case 'pa': // spade: bite, drag, throw
         if (n.hit === 's') s.hiss(out, t, { f: 1500, mid: 3100, to: 2300, q: 2.2, a: .1, d: .3, g: g * .3 });
@@ -89,7 +89,7 @@ export class Music {
       if (!this.strips.has(p.inst)) {
         const strip = ctx.createGain(), pan = ctx.createStereoPanner(), wet = ctx.createGain();
         pan.pan.value = PAN[p.inst]; wet.gain.value = WET[p.inst];
-        strip.connect(pan).connect(out); pan.connect(wet).connect(this.send);
+        strip.gain.value = score.level; strip.connect(pan).connect(out); pan.connect(wet).connect(this.send);
         this.strips.set(p.inst, strip);
       }
       return { inst: p.inst, layer: p.layer, g: p.g, at: (b: number) => read.get(form[b % form.length]) ?? null };
@@ -107,7 +107,7 @@ export class Music {
     if (!out) return;
     if (dark) { const lp = this.s.filter('lowpass', 9000, .7, this.bus); lp.frequency.setValueAtTime(9000, t); lp.frequency.exponentialRampToValueAtTime(160, t + fade); out.disconnect(); out.connect(lp); }
     out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + fade);
-    for (const s of strips.values()) { s.gain.setValueAtTime(1, t); s.gain.linearRampToValueAtTime(0, t + fade); } // the room send too
+    for (const s of strips.values()) { s.gain.setValueAtTime(s.gain.value, t); s.gain.linearRampToValueAtTime(0, t + fade); } // the room send too
     setTimeout(() => { out.disconnect(); for (const s of strips.values()) s.disconnect(); }, fade * 1000 + 400);
   }
   /** Last chord and the bell: the boss is down. */

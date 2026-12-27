@@ -42,7 +42,7 @@ export class GameAudio {
   private build(ctx: AudioContext) {
     this.ctx = ctx;
     const s = this.s = new Synth(ctx), limiter = ctx.createDynamicsCompressor(), master = s.gain(1, limiter);
-    limiter.threshold.value = -9; limiter.knee.value = 6; limiter.ratio.value = 12; limiter.attack.value = .002; limiter.release.value = .16;
+    limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 16; limiter.attack.value = .001; limiter.release.value = .12;
     limiter.connect(ctx.destination);
     this.bus = { geral: master, musica: s.gain(1, master), efeitos: s.gain(1, master), ambiente: s.gain(1, master) };
     this.wet = s.gain(.2, master); this.room = ctx.createConvolver(); this.room.connect(this.wet); this.send = s.gain(1, this.room);
@@ -99,9 +99,9 @@ export class GameAudio {
     if (far > 6) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(900, 15000 / (1 + far / 9)); tail = tail.connect(lp); }
     if (o.pan) { const p = ctx.createStereoPanner(); p.pan.value = o.pan; tail = tail.connect(p); }
     tail.connect(this.bus.efeitos); tail.connect(s.gain(o.wet ?? .5, this.send));
-    s.started = [];
-    const end = make(s, out, t, o);
-    this.voices.push({ out, end: end + .1, rank, born: t, sources: s.started });
+    s.started = []; s.until = 0;
+    make(s, out, t, o);
+    this.voices.push({ out, end: s.until + .1, rank, born: t, sources: s.started });
     s.started = [];
   }
   private at(make: Sound, w: number, x: number, z: number, st: GameState, camYaw: number, gain = 1, rank = 1, wet = .5) {
@@ -118,7 +118,7 @@ export class GameAudio {
     const me = st.player, find = (id: number): Actor | undefined => id === me.id ? me : st.actors.find(a => a.id === id);
     const mass = (a: Actor | undefined): number => !a ? .4 : a.kind === 'player' || a.kind === 'echo' ? Math.min(1, ((a.weapon ? WEAPONS[a.weapon].light[0].windup : .2) - .1) * 2.8) : FOE_WEIGHT[a.kind];
     for (const e of events) switch (e.type) {
-      case 'swing': { const a = find(e.actorId); this.at(SFX.swing, Math.min(1, mass(a) + (e.heavy ? .3 : 0)), e.x, e.z, st, camYaw, a === me ? .75 : 1, 1); break; }
+      case 'swing': { const a = find(e.actorId); this.at(SFX.swing, Math.min(1, mass(a) + (e.heavy ? .3 : 0)), e.x, e.z, st, camYaw, a === me ? .8 : 1.45, a === me ? 1 : 2); break; } // the enemy's is a warning
       case 'hit': {
         const to = find(e.targetId), w = Math.min(1, mass(find(e.sourceId)) + (e.heavy ? .3 : 0));
         if (e.targetId === me.id) this.at(SFX.hurt, w, e.x, e.z, st, camYaw, 1, 3);
@@ -164,6 +164,6 @@ export class GameAudio {
     if (st.boss) { const b = st.actors.find(a => a.id === st.boss!.id); if (b) this.music.layer(2, b.hp < b.maxHp * .25); }
     // A heartbeat when one more blow would do it.
     const p = st.player;
-    if (p.hp > 0 && p.hp < p.maxHp * .28 && (lockTarget(st) || st.boss)) { if ((this.low -= dt) <= 0) { this.low = .95; this.play((s, out, t) => { s.tone(out, t, { f: 62, to: 40, a: .01, d: .13, g: .5 }); return s.tone(out, t + .2, { f: 54, to: 36, a: .01, d: .16, g: .36 }); }, { w: 0, gain: .7, wet: .1, rank: 2 }); } } else this.low = 0;
+    if (p.hp > 0 && p.hp < p.maxHp * .28 && (lockTarget(st) || st.boss)) { if ((this.low -= dt) <= 0) { this.low = .95; this.play((s, out, t) => { s.tone(out, t, { f: 62, to: 40, a: .01, d: .13, g: .5 }); s.tone(out, t, { f: 190, to: 120, type: 'triangle', a: .01, d: .1, g: .2 }); return s.tone(out, t + .2, { f: 160, to: 100, type: 'triangle', a: .01, d: .13, g: .15 }); }, { w: 0, gain: .7, wet: .1, rank: 2 }); } } else this.low = 0;
   }
 }

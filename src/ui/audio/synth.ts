@@ -7,6 +7,8 @@ export class Synth {
   readonly white: AudioBuffer; readonly brown: AudioBuffer;
   /** Sources started since the owner last looked; a stolen voice stops them. */
   started: AudioScheduledSourceNode[] = [];
+  /** When the longest of them is over. */
+  until = 0;
   constructor(readonly ctx: BaseAudioContext) {
     this.white = this.noise(2, false); this.brown = this.noise(4, true);
   }
@@ -24,7 +26,7 @@ export class Synth {
     if (hold) p.setValueAtTime(Math.max(SILENT, g), t + a + hold);
     p.exponentialRampToValueAtTime(SILENT, t + a + hold + d);
   }
-  private run(s: AudioScheduledSourceNode, t: number, end: number) { s.start(t); s.stop(end + .02); this.started.push(s); return end; }
+  private run(s: AudioScheduledSourceNode, t: number, end: number) { s.start(t); s.stop(end + .02); this.started.push(s); this.until = Math.max(this.until, end); return end; }
 
   /** One oscillator that fades away. Returns when it ends. */
   tone(out: AudioNode, t: number, { f, to, type = 'sine', wave, a = .004, d, g, hold = 0 }: Tone): number {
@@ -44,7 +46,7 @@ export class Synth {
     if (to) b.frequency.exponentialRampToValueAtTime(to, end);
     this.envelope(v.gain, t, a, g, hold, d);
     s.connect(b).connect(v).connect(out);
-    s.start(t, Math.random() * 1.5); s.stop(end + .02); this.started.push(s);
+    s.start(t, Math.random() * 1.5); s.stop(end + .02); this.started.push(s); this.until = Math.max(this.until, end);
     return end;
   }
   /** Struck metal: partials given as [ratio, level, decay]. */
