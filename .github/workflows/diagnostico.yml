@@ -29,10 +29,15 @@ jobs:
           emulator -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 >out/emulator.txt 2>&1 &
           timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
           adb install android/app/build/outputs/apk/debug/*.apk
-          adb shell am start -W -n $app/.MainActivity; sleep 25; adb shell pidof $app; adb shell cat /proc/net/unix | grep -o 'webview_devtools_remote_[0-9]*' | sort -u; adb exec-out screencap -p > out/start.png
+          adb shell am start -W -n $app/.MainActivity; sleep 12
+          # who inside the app holds on to the fonts of Google Play services, and since when
+          { adb shell dumpsys activity providers com.google.android.gms | grep -B3 -A12 -i FontsProvider | head -60; echo ---; adb logcat -d | grep -iE 'font|emoji' | cut -c1-240 | tail -60; } > out/fonts.txt
+          adb logcat -d > out/logcat-1.txt
+          adb shell pm disable-user --user 0 com.google.android.gms; sleep 5; adb shell am force-stop $app
+          adb shell am start -W -n $app/.MainActivity; sleep 25; adb shell pidof $app; adb exec-out screencap -p > out/start.png
           adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $app | tr -d '\r')
           timeout 600 node scripts/diag-android.mjs http://127.0.0.1:9222 out 2>&1 | tee out/diag.txt | cut -c1-200
-          adb logcat -d | grep -E -A8 'FATAL EXCEPTION|ANR in|has died|chromium: \[(ERROR|FATAL)|lowmemorykiller|Fatal signal' | cut -c1-220 | head -80 > out/crash.txt
+          adb logcat -d | grep -E "FATAL EXCEPTION|ANR in|Killing [0-9]+:$app|chromium: \[(ERROR|FATAL)|Fatal signal" | cut -c1-220 | head -80 > out/crash.txt
           say() { node -e 'const t = require("fs").readFileSync(process.argv[1], "utf8").slice(0, 30000); console.log(`::notice title=${process.argv[2]}::` + t.replace(/%/g, "%25").replace(/\r?\n/g, "%0A"))' "$1" "$2"; }
-          say out/diag.txt diag; say out/crash.txt crash
+          say out/diag.txt diag; say out/fonts.txt fonts; say out/crash.txt crash
           (cd out && zip -q ../diag.zip *) && gh release upload v0.1.0 diag.zip --clobber

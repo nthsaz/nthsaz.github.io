@@ -13,6 +13,8 @@ emulator -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftsh
 trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
 timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || fail 'the virtual phone did not start'
 adb shell wm dismiss-keyguard; adb shell settings put secure immersive_mode_confirmations confirmed
+# On a phone that has just been switched on, Google Play services update and restart, and Android closes every app that was using them.
+adb shell pm disable-user --user 0 com.google.android.gms >/dev/null
 
 adb install "$apk"
 adb shell am start -W -n $app/.MainActivity
