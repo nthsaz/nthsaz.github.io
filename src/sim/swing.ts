@@ -1,5 +1,5 @@
 import type { Actor, AttackMove } from '../shared/types';
-import { walled } from './collision';
+import { throughStone, walled } from './collision';
 import type { Segment } from './collision';
 import { TAU, dist, wrap, yawOf } from './math';
 import type { Swing } from './sim';
@@ -26,10 +26,10 @@ export function lungeSpeed(s: Swing, t: number): number {
 }
 export const isLive = (s: Swing, t: number): boolean => s.live && t < s.move.windup + s.move.active;
 
-/** `b` is inside the range and arc of the move, on the same side of every wall. */
+/** `b` is inside the range and arc of the move, with no wall and no pillar in between. */
 export function inReach(a: Actor, m: AttackMove, b: Actor, barriers: Segment[]): boolean {
   const d = dist(a, b);
   if (d - b.radius > m.range || Math.abs(a.y - b.y) > 2.6) return false;
   const off = m.arc >= TAU - .01 ? 0 : Math.abs(wrap(yawOf(b.x - a.x, b.z - a.z) - a.yaw));
-  return off <= m.arc / 2 + Math.asin(Math.min(1, b.radius / Math.max(d, b.radius))) && !walled(a.x, a.z, b.x, b.z, barriers);
+  return off <= m.arc / 2 + Math.asin(Math.min(1, b.radius / Math.max(d, b.radius))) && !walled(a.x, a.z, b.x, b.z, barriers) && !throughStone(a.x, a.z, b.x, b.z);
 }

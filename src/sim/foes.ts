@@ -17,7 +17,7 @@ export function addFoe(sim: Sim, kind: EnemyKind | BossKind, x: number, z: numbe
   const boss = isBoss(kind) ? kind : null, def = isBoss(kind) ? BOSSES[kind] : ENEMIES[kind];
   const f: Foe = {
     a: makeActor(sim.nextId++, kind, x, z, yaw, def), def, swing: null, boss, spawn, home: { x, z, yaw }, mode: boss ? 'asleep' : 'idle', modeT: 0,
-    cd: .5, provoked: 0, ready: {}, last: '', next: null, side: 1, sideT: 0, detour: 1, onEcho: false, poiseT: 99, flinchT: 0, critT: 0, held: 0, vx: 0, vz: 0, kx: 0, kz: 0,
+    cd: .5, provoked: 0, ready: {}, last: '', next: null, side: 1, sideT: 0, detour: 1, hiding: 0, onEcho: false, poiseT: 99, flinchT: 0, critT: 0, held: 0, vx: 0, vz: 0, kx: 0, kz: 0,
   };
   sim.foes.push(f);
   sim.state.actors.push(f.a);

@@ -57,6 +57,8 @@ export interface Foe {
   side: 1 | -1; sideT: number;
   /** which way it last went round an obstacle */
   detour: 1 | -1;
+  /** seconds its target has kept a pillar between them */
+  hiding: number;
   onEcho: boolean;
   poiseT: number; flinchT: number; critT: number;
   /** frozen while the player performs a critical on it */

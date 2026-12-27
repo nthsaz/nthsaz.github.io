@@ -1,7 +1,7 @@
 import type { Actor, AttackMove } from '../shared/types';
 import { hold, setAction } from './actor';
 import { BEHAVIOR, CHAINS, CHAIN_CUT, REST, WEIGHT, minGap, reachOf } from './behavior';
-import { sees, slide, walled } from './collision';
+import { sees, slide, throughStone, walled } from './collision';
 import { strikeHero } from './combat';
 import { cast } from './hazards';
 import { bearing, clamp, dist, fwdX, fwdZ, norm, turnTo, yawOf } from './math';
@@ -34,12 +34,14 @@ function mayStart(sim: Sim, f: Foe): boolean {
 export function chooseMove(sim: Sim, f: Foe, t: Actor): AttackMove | null {
   const a = f.a, gap = edge(f, t), off = bearing(a, t), turn = behaviorOf(f).turn;
   if (walled(a.x, a.z, t.x, t.z, sim.barriers)) return null;
-  const options: { m: AttackMove; w: number }[] = [];
+  const stone = throughStone(a.x, a.z, t.x, t.z), options: { m: AttackMove; w: number }[] = [];
   let sum = 0;
-  for (const m of movesOf(f)) {
+  // Whoever keeps a pillar in between for long meets what no pillar stops, even before its time.
+  for (const m of stone && f.hiding > FOE.patience ? [...f.def.moves, ...(f.def.phase2 ?? [])] : movesOf(f)) {
     if (gap > reachOf(m) || gap < minGap(m) || (f.ready[m.id] ?? 0) > now(sim)) continue;
     // Skip what could not be brought to bear before the aim locks.
     if (off > m.arc / 2 + turn * commitAt(m) * .8 && !m.spawn) continue;
+    if (stone && !m.spawn) continue; // go round it first; what falls from above or runs along the ground gets there anyway
     if ((m.anim === 'shoot' || m.spawn?.pattern === 'bolt') && !sees(a.x, a.z, t.x, t.z, sim.barriers)) continue;
     let w = WEIGHT[m.id] ?? 1;
     if (m.id === f.last) w *= .4;
@@ -126,6 +128,8 @@ export function chase(sim: Sim, f: Foe, tx: number, tz: number, speed: number): 
 export function think(sim: Sim, f: Foe): void {
   const a = f.a, b = behaviorOf(f);
   f.cd -= DT; f.sideT -= DT;
+  const prey = targetOf(sim, f);
+  f.hiding = throughStone(a.x, a.z, prey.x, prey.z) ? f.hiding + DT : 0;
   if (f.sideT <= 0) { f.side = sim.rng.chance(.5) ? 1 : -1; f.sideT = sim.rng.range(1.1, 2.6); }
   if (f.cd <= 0 && mayStart(sim, f)) {
     retarget(sim, f);

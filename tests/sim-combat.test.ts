@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { ARMORS, ENEMIES, SHIELDS, WEAPONS, weaponDamage } from '../src/shared/content';
 import type { WeaponId } from '../src/shared/types';
+import { PROPS } from '../src/shared/world';
 import { setAction } from '../src/sim/actor';
-import { walled } from '../src/sim/collision';
+import { throughStone, walled } from '../src/sim/collision';
 import { dress } from '../src/sim/gear';
 import { yawOf } from '../src/sim/math';
 import { CRIT, HERO, LOAD, STAMINA } from '../src/sim/tuning';
@@ -330,6 +331,29 @@ describe('walls', () => {
       f.kx = f.kz = 0;
       expect(of(run(r, 1), 'hit').length, `the lancer, open: ${open}`).toBe(open ? 1 : 0);
     }
+  });
+  test('nor through the heart of a pillar, though it comes round the edge', () => {
+    const p = PROPS.find(q => q.kind === 'pillar')!, gap = p.r + .4;
+    for (const w of Object.keys(WEAPONS) as WeaponId[]) for (const [side, hits] of [[0, false], [p.r * .75, true]] as const) {
+      const r = alone(p.x - gap, p.z + side, -Math.PI / 2), g = r.sim.state.progress;
+      g.weapons[w] = 0; r.game.command({ type: 'equipWeapon', slot: 0, id: w });
+      const f = foe(r, 'penitente', p.x + gap, p.z + side);
+      expect(of(tap(r, { light: true, camYaw: -Math.PI / 2 }, 1.2), 'hit').some(e => e.targetId === f.a.id), `${w}, ${side} m off the middle`).toBe(hits && WEAPONS[w].light[0].range > gap * 2 - .5);
+    }
+  });
+  test('a foe with a pillar in the way walks round it, and then strikes', () => {
+    const p = PROPS.find(q => q.kind === 'pillar')!, r = alone(p.x, p.z + p.r + .5, 0), f = foe(r, 'lanceiro', p.x, p.z - p.r - .6, { yaw: Math.PI });
+    f.held = 0; f.mode = 'fight'; f.a.aggro = true; f.cd = 0;
+    expect(throughStone(f.a.x, f.a.z, hero(r).x, hero(r).z)).toBe(true);
+    until(r, () => f.a.action.kind === 'attack', {}, 8);
+    expect(throughStone(f.a.x, f.a.z, hero(r).x, hero(r).z)).toBe(false);
+    expect(of(until(r, () => hero(r).hp < hero(r).maxHp, {}, 8), 'hit').length).toBeGreaterThan(0);
+  });
+  test('circling a pillar is no refuge: the boss loses patience, already in its first phase', () => {
+    const p = PROPS.find(q => q.kind === 'pillar' && q.z < -212)!, r = alone(p.x, p.z + 1.5), f = foe(r, 'abadessa', p.x, p.z - 3, { awake: true });
+    // Always exactly on the far side, whatever she does.
+    until(r, () => hero(r).hp < hero(r).maxHp, () => { const h = hero(r), d = Math.hypot(f.a.x - p.x, f.a.z - p.z); h.x = h.px = p.x - (f.a.x - p.x) / d * 1.5; h.z = h.pz = p.z - (f.a.z - p.z) / d * 1.5; return {}; }, 12);
+    expect([f.last, f.a.phase]).toEqual(['b5', 1]);
   });
   test('nor can a foe behind it be finished off, and it comes round instead of hacking at the stone', () => {
     const r = alone(inside.x, inside.z, yaw), f = foe(r, 'lanceiro', beyond.x, beyond.z, { yaw: yaw + Math.PI });

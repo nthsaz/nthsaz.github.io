@@ -47,6 +47,8 @@ export const FOE = {
   shove: 9.6,
   /** seconds of the target's movement that charges and leaps aim ahead */
   lead: .3,
+  /** seconds a boss puts up with somebody who keeps a pillar in between */
+  patience: 1.6,
   /** metres from home before an ordinary foe gives up */
   leash: 26,
 };

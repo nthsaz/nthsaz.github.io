@@ -6,6 +6,7 @@ import { CHAINS } from '../src/sim/behavior';
 import { movesOf } from '../src/sim/brain';
 import { dist } from '../src/sim/math';
 import { commitAt } from '../src/sim/swing';
+import { FOE } from '../src/sim/tuning';
 import { SENSIBLE, saveFor } from '../src/sim/testkit/duel';
 import { of, order, rig, run, tap, until } from '../src/sim/testkit/kit';
 import type { Rig } from '../src/sim/testkit/kit';
@@ -60,7 +61,8 @@ describe('the fight', () => {
     const { r, f } = enter(k), second = new Set(BOSSES[k].phase2!.map(m => m.id)), before = new Set<string>(), after = new Set<string>(), p = r.sim.state.player;
     const watch = (into: Set<string>) => (t: number, i: number) => {
       undying(r);
-      if (f.a.action.kind === 'attack') into.add(f.a.action.move!.id);
+      // What a boss does to somebody who hides behind a pillar is its own matter: see the walls in sim-combat.
+      if (f.a.action.kind === 'attack' && f.hiding <= FOE.patience) into.add(f.a.action.move!.id);
       // Wander in and out, so that every distance comes up.
       const away = Math.sin(t / 5) > 0 ? 1 : -1, dx = f.a.x - p.x, dz = f.a.z - p.z, d = Math.hypot(dx, dz) || 1;
       return { mx: -dx / d * away + dz / d * .5, mz: -dz / d * away - dx / d * .5, sprint: i % 300 < 60 };

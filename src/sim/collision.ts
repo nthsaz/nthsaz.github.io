@@ -99,6 +99,11 @@ export function sees(x0: number, z0: number, x1: number, z1: number, barriers: S
   for (const d of DISCS) if (d.tall && d.r > .7 && toPath(d.x, d.z, x0, z0, x1, z1) < d.r * .8) return false;
   return true;
 }
+/** Stone stands squarely between two points. A blade may come round the edge of a pillar, not through its heart. */
+export function throughStone(x0: number, z0: number, x1: number, z1: number): boolean {
+  for (const d of DISCS) if (d.tall && d.r > .7 && toPath(d.x, d.z, x0, z0, x1, z1) < d.r * .6) return true;
+  return false;
+}
 /** A projectile at (x, z) has run into scenery. */
 export function hitsScenery(x0: number, z0: number, x1: number, z1: number, barriers: Segment[]): boolean {
   if (!floorAt(x1, z1)) return true;
