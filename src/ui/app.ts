@@ -190,7 +190,7 @@ export class App implements Ctx {
     st.setProperty('--ts', String(v.textScale)); st.setProperty('--move', v.reducedMotion ? '0' : '1');
     this.root.classList.toggle('calm', v.reducedMotion); this.root.classList.toggle('big-text', v.textScale > 1.25);
     this.fitTouch();
-    this.audio.setVolume(v.volume);
+    this.audio.setVolume(v.volume); this.audio.setOutput(v.output);
     if (this.renderer) {
       const other = v.quality !== this.quality;
       if (other) { this.quality = v.quality; this.renderer.setQuality(v.quality); void this.kindle(); }

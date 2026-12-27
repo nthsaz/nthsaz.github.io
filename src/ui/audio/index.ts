@@ -3,7 +3,7 @@ import type { Actor, BossKind, EnemyKind, GameEvent, GameState } from '../../sha
 import type { AreaId } from '../../shared/world';
 import { lockTarget } from '../camera';
 import type { UiSound } from '../menu/nav';
-import type { Bus, Settings } from '../settings';
+import type { Bus, Output, Settings } from '../settings';
 import { Ambience, ROOMS } from './ambience';
 import { Music } from './music';
 import { SCORES } from './scores';
@@ -11,6 +11,8 @@ import { HAZARD_SFX, SFX, type SfxName, type Shape, type Sound } from './sfx';
 import { Synth } from './synth';
 
 const MAX_VOICES = 28, HEAR = 42;
+/** Low notes in, their overtones out. Lopsided, so that the even ones come too. */
+const OVERTONES = Float32Array.from({ length: 1025 }, (_, i) => { const x = i / 512 - 1; return Math.tanh(2.6 * x + .7) - Math.tanh(.7); });
 interface Voice { out: GainNode; end: number; rank: number; born: number; sources: AudioScheduledSourceNode[] }
 /** Weight of what each fighter swings, 0..1. */
 const FOE_WEIGHT: Record<EnemyKind | BossKind, number> = { penitente: .35, lanceiro: .4, arqueiro: .2, guardiao: 1, coveiro: .9, abadessa: .55, rei_badalo: 1 };
@@ -26,6 +28,7 @@ export class GameAudio {
   private area: AreaId | null = null; private volume: Settings['volume'] | null = null;
   private title = false; private quiet = false; private lastStep = 0; private low = 0; private boss: BossKind | null = null;
   private blocked = false;
+  private exit!: GainNode; private limiter!: DynamicsCompressorNode; private output: Output = 'cheio'; private wired: Output | null = null;
 
   /** Call from any input handler. Creates the context the first time, wakes it up afterwards. */
   unlock() {
@@ -41,9 +44,9 @@ export class GameAudio {
 
   private build(ctx: AudioContext) {
     this.ctx = ctx;
-    const s = this.s = new Synth(ctx), limiter = ctx.createDynamicsCompressor(), master = s.gain(1, limiter);
+    const s = this.s = new Synth(ctx), limiter = this.limiter = ctx.createDynamicsCompressor(), exit = this.exit = ctx.createGain(), master = s.gain(1, exit);
     limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 16; limiter.attack.value = .001; limiter.release.value = .12;
-    limiter.connect(ctx.destination);
+    limiter.connect(ctx.destination); this.setOutput(this.output);
     this.bus = { geral: master, musica: s.gain(1, master), efeitos: s.gain(1, master), ambiente: s.gain(1, master) };
     this.wet = s.gain(.2, master); this.room = ctx.createConvolver(); this.room.connect(this.wet); this.send = s.gain(1, this.room);
     this.music = new Music(s, this.bus.musica, s.gain(1, this.send)); this.ambience = new Ambience(s, this.bus.ambiente, this.send);
@@ -60,6 +63,17 @@ export class GameAudio {
     this.volume = v;
     if (!this.ctx) return;
     for (const b of Object.keys(v) as Bus[]) this.bus[b].gain.setTargetAtTime(v[b] ** 1.6, this.ctx.currentTime, .03); // closer to how loudness is heard
+  }
+  /** The loudspeaker of a phone has no bass and little strength. It gets more of what it can play, and the bass as overtones, from which the ear still hears it. */
+  setOutput(o: Output) {
+    this.output = o;
+    if (!this.ctx || this.wired === o) return;
+    const { ctx, s, exit, limiter } = this;
+    this.wired = o; exit.disconnect();
+    if (o === 'cheio') { exit.connect(limiter); return; }
+    const voice = s.filter('peaking', 1200, .6, s.gain(2.4, limiter)), bend = ctx.createWaveShaper();
+    voice.gain.value = 3; exit.connect(s.filter('highpass', 130, .7, voice));
+    bend.curve = OVERTONES; bend.connect(s.filter('highpass', 260, .7, s.gain(.7, limiter))); exit.connect(s.filter('lowpass', 200, .7, s.gain(3, bend)));
   }
   /** Page hidden: silence and no work. */
   pause(on: boolean) { this.quiet = on; if (!this.ctx) return; (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }

@@ -6,6 +6,7 @@ import type { Store } from './storage';
 
 export type Bus = 'geral' | 'musica' | 'efeitos' | 'ambiente';
 export type PadGlyphs = 'auto' | 'letras' | 'posicao';
+export type Output = 'cheio' | 'pequeno';
 export interface Settings {
   quality: Quality;
   /** The game lowers the resolution, and then the quality, when the device cannot keep up. */
@@ -13,6 +14,8 @@ export interface Settings {
   /** When the automatic choice last changed the quality (ms since 1970, 0 for never), and how often it went back up. */
   judged: number; raised: number;
   volume: Record<Bus, number>;
+  /** What plays the sound: headphones and speakers, or the small loudspeaker of a phone. */
+  output: Output;
   mouseSens: number; padSens: number; touchSens: number;
   invertY: boolean; deadLeft: number; deadRight: number;
   autoCamera: boolean; camDistance: number;
@@ -24,7 +27,8 @@ export interface Settings {
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 /** Where the picture starts, before anything was measured. Little memory (`gb`, unknown in some browsers) goes with a modest graphics chip. */
 export const firstQuality = (phone: boolean, gb = 8): Quality => phone ? gb <= 4 ? 'baixa' : 'media' : gb <= 4 ? 'media' : 'alta';
-const guess = () => firstQuality(coarse() || (typeof location === 'object' && inPhoneApp(location)), typeof navigator === 'object' ? (navigator as { deviceMemory?: number }).deviceMemory : undefined);
+const handheld = () => coarse() || (typeof location === 'object' && inPhoneApp(location));
+const guess = () => firstQuality(handheld(), typeof navigator === 'object' ? (navigator as { deviceMemory?: number }).deviceMemory : undefined);
 const LEVELS = ['baixa', 'media', 'alta'] as const, DAY = 864e5;
 /** One slow evening must not mean a poorer picture for good: some days after the automatic choice went down it climbs one level and is judged again. The wait doubles every time. */
 export function secondChance(s: Settings, now: number, first: Quality): Partial<Settings> | null {
@@ -36,7 +40,7 @@ const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-redu
 
 export const defaults = (): Settings => ({
   quality: guess(), autoQuality: true, judged: 0, raised: 0,
-  volume: { geral: .8, musica: .7, efeitos: .9, ambiente: .7 },
+  volume: { geral: .8, musica: .7, efeitos: .9, ambiente: .7 }, output: handheld() ? 'pequeno' : 'cheio',
   mouseSens: 1, padSens: 1, touchSens: 1, invertY: false, deadLeft: .14, deadRight: .12,
   autoCamera: true, camDistance: 5, vibration: true, reducedMotion: calm(), textScale: 1, touchScale: 1, hints: true, padGlyphs: 'auto',
   keys: copyKeys(DEFAULT_KEYS), pad: copyPad(DEFAULT_PAD),
@@ -56,7 +60,7 @@ export function readSettings(raw: unknown): Settings {
   const volume = { ...d.volume };
   for (const b of Object.keys(volume) as Bus[]) volume[b] = num(s.volume?.[b], RANGES.volume, volume[b]);
   return {
-    quality: one(s.quality, LEVELS, d.quality), autoQuality: bool(s.autoQuality, true), judged: num(s.judged, [0, 1e14, 1], 0), raised: num(s.raised, [0, 20, 1], 0), volume,
+    quality: one(s.quality, LEVELS, d.quality), autoQuality: bool(s.autoQuality, true), judged: num(s.judged, [0, 1e14, 1], 0), raised: num(s.raised, [0, 20, 1], 0), volume, output: one(s.output, ['cheio', 'pequeno'], d.output),
     mouseSens: num(s.mouseSens, RANGES.mouseSens, 1), padSens: num(s.padSens, RANGES.padSens, 1), touchSens: num(s.touchSens, RANGES.touchSens, 1),
     invertY: bool(s.invertY, false), deadLeft: num(s.deadLeft, RANGES.deadLeft, d.deadLeft), deadRight: num(s.deadRight, RANGES.deadRight, d.deadRight),
     autoCamera: bool(s.autoCamera, true), camDistance: num(s.camDistance, RANGES.camDistance, d.camDistance),

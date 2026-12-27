@@ -58,6 +58,7 @@ describe('qualidade', () => {
     expect(readSettings(null).autoQuality).toBe(true);
     expect(readSettings({ autoQuality: false, quality: 'alta' })).toMatchObject({ autoQuality: false, quality: 'alta' });
     expect(readSettings({ autoQuality: 'sim', quality: 'ultra' })).toMatchObject({ autoQuality: true, quality: 'alta' });
+    expect([readSettings(null).output, readSettings({ output: 'pequeno' }).output, readSettings({ output: 'radio' }).output]).toEqual(['cheio', 'pequeno', 'cheio']);
   });
   test('celulares e máquinas modestas começam com a imagem mais leve', () => {
     expect(firstQuality(false)).toBe('alta'); expect(firstQuality(false, 8)).toBe('alta'); expect(firstQuality(false, 4)).toBe('media');
