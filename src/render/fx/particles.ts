@@ -36,7 +36,7 @@ void main() {
   float fade = 1.0 - k;
   if ( t == 0 || t == 6 ) { a = pow( max( 0.0, 1.0 - r ), 2.0 ) + smoothstep( 0.34, 0.12, r ) * 0.8; a *= smoothstep( 0.0, 0.08, k ) * smoothstep( 1.0, 0.55, k ); }
   else if ( t == 1 ) { a = max( 0.0, 1.0 - abs( vP.x ) ) * max( 0.0, 1.0 - abs( vP.y ) ); a = a * a * 2.2 * fade; c *= 1.0 + fade; }
-  else if ( t == 2 ) { vec4 n = noiseTex( vP * 0.22 + vI.z * 7.0 ); a = smoothstep( 1.0, 0.25, r + ( n.r - 0.5 ) * 0.9 + ( n.g - 0.5 ) * 0.5 ) * smoothstep( 0.0, 0.12, k ) * fade * fade; c *= 0.7 + n.b * 0.6; }
+  else if ( t == 2 ) { vec4 n = noiseTex( vP * 0.22 + vI.z * 7.0 ); a = smoothstep( 1.0, 0.25, r + ( n.r - 0.5 ) * 0.9 + ( n.g - 0.5 ) * 0.5 ) * smoothstep( 0.0, 0.12, k ) * fade * fade; c *= ( 0.7 + n.b * 0.6 ) * ( uHor * 2.6 + uMoonGlow * 0.55 ); }
   else if ( t == 3 ) { vec4 n = noiseTex( vP * 0.12 + vI.z * 9.0 ); a = step( r + ( n.r - 0.5 ) * 1.3, 0.62 ) * smoothstep( 0.0, 0.06, k ) * smoothstep( 1.0, 0.6, k ); }
   else if ( t == 4 ) { float w = mix( 0.32, 0.05, k ), e = ( r - 0.92 + w ) / w; a = r < 0.92 ? exp( - pow( ( 0.92 - r ) / w, 2.0 ) * 3.0 ) : smoothstep( 1.0, 0.92, r ); a *= fade * fade; }
   else if ( t == 5 ) { float s = max( 0.0, 1.0 - abs( vP.x ) * 9.0 ) * max( 0.0, 1.0 - abs( vP.y ) ) + max( 0.0, 1.0 - abs( vP.y ) * 9.0 ) * max( 0.0, 1.0 - abs( vP.x ) ); a = s * s * 1.2 + exp( - r * r * 16.0 ) * 1.4; a *= fade * fade; }

@@ -45,9 +45,9 @@ export class FollowCamera {
     this.yaw = dampAngle(this.yaw, rig.yaw, 26, dt); this.pitch = damp(this.pitch, rig.pitch, 20, dt);
     const tall = foe ? Math.max(0, foe.height - 2.1) : 0; this.extra = damp(this.extra, clamp(tall * 0.75, 0, 2.6), 2.2, dt); this.dist = damp(this.dist, rig.distance, 10, dt);
     const D = this.dist + this.extra * this.lock + this.dead * 1.6, pitch = clamp(this.pitch - this.lock * clamp(tall * 0.03, 0, 0.1) + this.dead * 0.22, -0.5, 1.25), yaw = this.yaw + this.dead * Math.sin(this.time * 0.16) * 0.2;
-    this.side = damp(this.side, foe ? 0.42 : 0, 3, dt);
+    this.side = damp(this.side, foe ? 0.62 + Math.min(0.3, tall * 0.2) : 0, 3, dt);
     const cp = Math.cos(pitch), sp = Math.sin(pitch), bx = Math.sin(yaw), bz = Math.cos(yaw);
-    F.set(this.focus.x + bz * this.side, this.focus.y, this.focus.z - bx * this.side);
+    const room = this.side > 0.02 ? this.side * reach(this.focus.x, this.focus.y, this.focus.z, this.focus.x + bz * (this.side + 0.4), this.focus.y, this.focus.z - bx * (this.side + 0.4), st.closedGates) : 0; F.set(this.focus.x + bz * room, this.focus.y, this.focus.z - bx * room);
     let x = F.x + bx * cp * D, y = F.y + sp * D, z = F.z + bz * cp * D; const low = (floorAt(x, z) ? visibleY(x, z, p.y) : p.y) + 0.32; let max = 1; if (y < low) max = clamp((F.y - low) / Math.max(0.01, F.y - y), 0.15, 1);
     const want = Math.min(max, reach(F.x, F.y, F.z, x, y, z, st.closedGates)); this.free = snap ? want : damp(this.free, want, want < this.free ? 22 : 2.6, dt);
     x = F.x + (x - F.x) * this.free; y = F.y + (y - F.y) * this.free; z = F.z + (z - F.z) * this.free;

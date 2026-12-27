@@ -1,4 +1,4 @@
-import { Bone, BufferAttribute, BufferGeometry, Matrix4, Mesh, type Object3D, Quaternion, type Scene, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { Bone, BufferAttribute, BufferGeometry, Matrix4, Mesh, Quaternion, type Scene, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import type { Actor, ActorKind, ShieldId } from '../../shared/types';
 import { TICK } from '../../shared/types';
 import type { Quality } from '../api';
@@ -20,7 +20,7 @@ const HOLD: Partial<Record<ArmId, Hold>> = {
   espada: { fam: 'sword', mass: 0.35, two: false }, espadao: { fam: 'sword', mass: 1, two: true }, lamina: { fam: 'sword', mass: 0.12, two: false }, lanca: { fam: 'pole', mass: 0.4, two: true }, martelo: { fam: 'maul', mass: 0.85, two: true }, foice: { fam: 'scythe', mass: 0.55, two: true },
   castical: { fam: 'maul', mass: 0.5, two: false }, partasana: { fam: 'pole', mass: 0.6, two: true }, arco: { fam: 'bow', mass: 0.3, two: false }, maco: { fam: 'maul', mass: 1, two: true }, pa: { fam: 'maul', mass: 0.95, two: true }, foice_ines: { fam: 'scythe', mass: 0.6, two: true }, badalo_rei: { fam: 'maul', mass: 1, two: true },
 };
-interface Look { arm: ArmId | null; post: Key; gait: Gait; rim: [number, number, number]; candle?: [number, number, number] }
+interface Look { arm: ArmId | null; post: Key; gait: Gait; rim: [number, number, number]; /** share of the fill light */ key?: number; candle?: [number, number, number] }
 const LOOK: Record<ActorKind, Look> = {
   player: { arm: null, post: {}, gait: GAIT, rim: [0.5, 0.82, 1.0] },
   echo: { arm: null, post: {}, gait: GAIT, rim: [0.32, 1.25, 1.05] },
@@ -28,9 +28,9 @@ const LOOK: Record<ActorKind, Look> = {
   lanceiro: { arm: 'partasana', post: { LN: 1 }, gait: { ...GAIT, stride: 0.95, sway: 0.7, bob: 0.8, lean: 9 }, rim: [0.32, 0.44, 0.52] },
   arqueiro: { arm: 'arco', post: { LN: 6, PY: -0.03, HD: 5 }, gait: { ...GAIT, stride: 0.92, lift: 1.15 }, rim: [0.3, 0.42, 0.5] },
   guardiao: { arm: 'maco', post: { LN: 4 }, gait: { ...GAIT, stride: 0.95, lift: 0.8, sway: 1.7, bob: 1.5, lean: 4, swing: 1.1 }, rim: [0.32, 0.4, 0.46] },
-  coveiro: { arm: 'pa', post: { LN: 13, HP: -3, PY: -0.04 }, gait: { ...GAIT, stride: 0.95, sway: 1.4, bob: 1.4, lift: 0.9, limp: 0.2, lean: 8 }, rim: [0.36, 0.5, 0.58] },
-  abadessa: { arm: 'foice_ines', post: { PY: 0.02 }, gait: { ...GAIT, glide: true, stride: 0.8, lift: 0.4, sway: 0.35, bob: 0.2, lean: 11, swing: 0.3 }, rim: [0.4, 0.5, 0.56] },
-  rei_badalo: { arm: 'badalo_rei', post: { LN: 4, PY: -0.02 }, gait: { ...GAIT, stride: 1, lift: 0.9, sway: 1.2, bob: 1.2, lean: 7, swing: 0.6 }, rim: [0.36, 0.46, 0.54] },
+  coveiro: { arm: 'pa', post: { LN: 13, HP: -3, PY: -0.04 }, gait: { ...GAIT, stride: 0.95, sway: 1.4, bob: 1.4, lift: 0.9, limp: 0.2, lean: 8 }, rim: [0.46, 0.64, 0.72], key: 1.9 },
+  abadessa: { arm: 'foice_ines', post: { PY: 0.02 }, gait: { ...GAIT, glide: true, stride: 0.8, lift: 0.4, sway: 0.35, bob: 0.2, lean: 11, swing: 0.3 }, rim: [0.46, 0.58, 0.66], key: 1.7 },
+  rei_badalo: { arm: 'badalo_rei', post: { LN: 4, PY: -0.02 }, gait: { ...GAIT, stride: 1, lift: 0.9, sway: 1.2, bob: 1.2, lean: 7, swing: 0.6 }, rim: [0.5, 0.52, 0.56], key: 2.1 },
 };
 
 // ---- skinned body with its cloth
@@ -41,17 +41,20 @@ class FlatSkeleton extends Skeleton {
   override update(): void { if (this.boneTexture) this.boneTexture.needsUpdate = true; }
 }
 const IDENT = new Matrix4();
+/** Layer that only the sun's shadow camera sees; the world uses the same one. */
+const CAST = 2;
 const mT = new Matrix4(), mR = new Matrix4(), mA = new Matrix4(), q1 = new Quaternion(), q2 = new Quaternion(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), one = new Vector3(1, 1, 1);
 const ax = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) };
 
 /** One outfit: mesh, skeleton texture and cloth. Bosses own two, one per phase. */
 export class Skin {
-  readonly mesh: SkinnedMesh; readonly cloths: Cloth[]; private readonly sk: FlatSkeleton; readonly shell: SkinnedMesh | null = null;
+  readonly mesh: SkinnedMesh; /** seen only by the sun */ readonly cast: SkinnedMesh | null = null; readonly cloths: Cloth[]; private readonly sk: FlatSkeleton; readonly shell: SkinnedMesh | null = null;
   private readonly sway: { x: number; y: number; z: number; vx: number; vy: number; vz: number }[] = []; private turn = 0;
   constructor(readonly kit: Kit, mat: UberMaterial, ghost: boolean, order: number) {
     this.sk = new FlatSkeleton(kit.bones);
     this.mesh = new SkinnedMesh(kit.geo, mat); this.mesh.bind(this.sk, IDENT);
-    this.mesh.castShadow = !ghost; this.mesh.receiveShadow = !ghost; this.mesh.renderOrder = order;
+    this.mesh.castShadow = false; this.mesh.receiveShadow = !ghost; this.mesh.renderOrder = order;
+    if (!ghost) { const c = this.cast = new SkinnedMesh(kit.lo, mat); c.bind(this.sk, IDENT); c.castShadow = true; c.frustumCulled = false; c.matrixAutoUpdate = false; c.layers.set(CAST); }
     if (ghost) { // depth first, so only the front of the ghost is seen
       const m = mat.clone() as UberMaterial; m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey; m.colorWrite = false; m.transparent = true;
       this.shell = new SkinnedMesh(kit.geo, m); this.shell.bind(this.sk, IDENT); this.shell.renderOrder = order - 1; this.shell.frustumCulled = false; this.shell.matrixAutoUpdate = false;
@@ -60,8 +63,8 @@ export class Skin {
     this.cloths = kit.cloths.map(c => new Cloth(c, kit.rig.d.u));
     for (const _ of kit.extras) this.sway.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
   }
-  addTo(s: Scene): void { s.add(this.mesh); if (this.shell) s.add(this.shell); }
-  show(on: boolean): void { this.mesh.visible = on; if (this.shell) this.shell.visible = on; }
+  addTo(s: Scene): void { s.add(this.mesh); if (this.shell) s.add(this.shell); if (this.cast) s.add(this.cast); }
+  show(on: boolean): void { this.mesh.visible = on; if (this.shell) this.shell.visible = on; if (this.cast) this.cast.visible = on; }
   restart(): void { for (const c of this.cloths) c.fresh = true; }
 
   pose(skin: Matrix4[], dt: number, time: number, w: ClothWorld, ex: number, vx: number, vz: number, yaw: number, simulate: boolean): void {
@@ -89,7 +92,7 @@ export class Skin {
     }
     void mulAffine;
   }
-  dispose(): void { this.mesh.removeFromParent(); this.shell?.removeFromParent(); (this.shell?.material as UberMaterial | undefined)?.dispose(); this.sk.dispose(); }
+  dispose(): void { this.mesh.removeFromParent(); this.cast?.removeFromParent(); this.shell?.removeFromParent(); (this.shell?.material as UberMaterial | undefined)?.dispose(); this.sk.dispose(); }
 }
 
 /** The bow string follows the drawing hand: three rings of a thin prism, rewritten each frame. */
@@ -117,7 +120,9 @@ export interface ViewCtx { scene: Scene; kits: Kits; G: Globals; q: Quality; tim
 
 const capL = new Float32Array(28), capB = new Float32Array(14);
 const cw: ClothWorld = { air: { x: 0, z: 0, t: 0 }, floor: 0, legs: capL, body: capB, backX: 0, backZ: 1, midX: 0, midZ: 0, u: 1 };
-const rigid = (geo: BufferGeometry, mat: UberMaterial, ghost: boolean, order: number): Mesh => { const m = new Mesh(geo, mat); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.frustumCulled = false; m.castShadow = m.receiveShadow = !ghost; m.renderOrder = order; return m; };
+const rigid = (geo: BufferGeometry, mat: UberMaterial, ghost: boolean, order: number): Mesh => { const m = new Mesh(geo, mat); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = !ghost; m.renderOrder = order; return m; };
+/** What the player holds, with the light twin that throws its shadow. */
+interface Held { mesh: Mesh; cast: Mesh | null; hi: BufferGeometry; lo: BufferGeometry }
 
 export class ActorView {
   readonly pos = new Vector3(); yaw = 0; readonly vel = new Vector3(); readonly body: Body; readonly anim: Animator; readonly bound = new Sphere(new Vector3(), 2);
@@ -125,7 +130,7 @@ export class ActorView {
   private readonly skins = new Map<string, Skin>(); private skin!: Skin; private key = '';
   private readonly skinM: Matrix4[] = [];
   private armId: ArmId | null = null; private arm: ArmKit | null = null; private armMesh: Mesh | null = null; private shieldId: ShieldId | null = null; private shieldMesh: Mesh | null = null; private flask: Mesh | null = null; private arrow: Mesh | null = null; private bow: Mesh | null = null; private string: BowString | null = null;
-  private styleKey = ''; private vyaw = 0; private hip = 0; private first = true; private readonly ground: (x: number, z: number, y: number) => number;
+  private readonly held: Held[] = []; private shadow = true; private styleKey = ''; private vyaw = 0; private hip = 0; private first = true; private readonly ground: (x: number, z: number, y: number) => number;
   /** set while the weapon is cutting: two points on its edge, in the world */
   cutting = 0; readonly edgeA = new Vector3(); readonly edgeB = new Vector3(); heavy = false;
   /** a foot touched down at this spot this frame */
@@ -141,7 +146,7 @@ export class ActorView {
     for (let i = 0; i < B.N; i++) this.skinM.push(new Matrix4());
     this.equip(a);
     this.anim = new Animator(this.styleOf(a), kind, this.u, id);
-    const [r, g, b] = this.look.rim, k = kind === 'player' ? 1 : 0.9; for (const m of [this.mat, this.matW]) { m.u.uRim.value.set(r * k, g * k, b * k, this.ghost ? 2 : 3); m.u.uDissolve.value.set(0, 5, kit.height, 0); m.u.uDissolveCol.value.setRGB(0.45, 1, 0.88); }
+    const [r, g, b] = this.look.rim, k = kind === 'player' ? 1 : 0.9; for (const m of [this.mat, this.matW]) { m.u.uRim.value.set(r * k, g * k, b * k, this.ghost ? 2 : 3); m.u.uDissolve.value.set(0, 5, kit.height, 0); m.u.uDissolveCol.value.setRGB(0.45, 1, 0.88); m.u.uKey.value = this.look.key ?? 1; }
     if (kind === 'coveiro' || kind === 'abadessa' || kind === 'rei_badalo') for (const m of [this.mat, this.matW]) m.u.uDissolveCol.value.setRGB(1, 0.6, 0.25);
     this.ground = (gx, gz, gy) => visibleY(gx, gz, gy);
     this.vyaw = a.yaw;
@@ -156,14 +161,19 @@ export class ActorView {
     if (!s) { s = new Skin(this.x.kits.kit(key), this.mat, this.ghost, this.ghost ? 60 : 0); s.addTo(this.x.scene); this.skins.set(key, s); if (this.kind === 'player') for (const [k, o] of this.skins) if (k !== key) { o.dispose(); this.skins.delete(k); } }
     s.restart(); s.show(this.visible); this.skin = s;
   }
-  private rigidOf(geo: BufferGeometry): Mesh { const m = rigid(geo, this.matW, this.ghost, this.ghost ? 61 : 0); this.x.scene.add(m); return m; }
+  private rigidOf(k: { geo: BufferGeometry; lo: BufferGeometry }): Mesh {
+    const m = rigid(k.geo, this.matW, this.ghost, this.ghost ? 61 : 0); let cast: Mesh | null = null; this.x.scene.add(m);
+    if (!this.ghost) { cast = rigid(k.lo, this.matW, false, 0); cast.castShadow = true; cast.receiveShadow = false; cast.layers.set(CAST); cast.matrixWorld = m.matrixWorld; this.x.scene.add(cast); }
+    this.held.push({ mesh: m, cast, hi: k.geo, lo: k.lo }); return m;
+  }
+  private letGo(m: Mesh | null): void { if (!m) return; const i = this.held.findIndex(h => h.mesh === m); if (i >= 0) { this.held[i].cast?.removeFromParent(); this.held.splice(i, 1); } m.removeFromParent(); }
   private equip(a: Actor): void {
     const id = a.kind === 'player' || a.kind === 'echo' ? a.weapon : this.look.arm;
     if (id !== this.armId) {
-      this.armMesh?.removeFromParent(); this.bow?.removeFromParent(); this.armMesh = this.bow = null; this.armId = id; this.arm = id ? this.x.kits.arm(id) : null;
-      if (id && this.arm) { const m = this.rigidOf(this.arm.geo); if (id === 'arco') { this.bow = m; this.arrow = this.rigidOf(this.x.kits.arm('flecha').geo); this.string = new BowString(this.matW); this.x.scene.add(this.string.mesh); } else this.armMesh = m; }
+      this.letGo(this.armMesh); this.letGo(this.bow); this.letGo(this.arrow); this.string?.dispose(); this.armMesh = this.bow = this.arrow = null; this.string = null; this.armId = id; this.arm = id ? this.x.kits.arm(id) : null;
+      if (id && this.arm) { const m = this.rigidOf(this.arm); if (id === 'arco') { this.bow = m; this.arrow = this.rigidOf(this.x.kits.arm('flecha')); this.string = new BowString(this.matW); this.x.scene.add(this.string.mesh); } else this.armMesh = m; }
     }
-    if (a.shield !== this.shieldId) { this.shieldMesh?.removeFromParent(); this.shieldMesh = null; this.shieldId = a.shield; if (a.shield) this.shieldMesh = this.rigidOf(this.x.kits.shield(a.shield).geo); }
+    if (a.shield !== this.shieldId) { this.letGo(this.shieldMesh); this.shieldMesh = null; this.shieldId = a.shield; if (a.shield) this.shieldMesh = this.rigidOf(this.x.kits.shield(a.shield)); }
   }
   private styleOf(a: Actor): Style {
     const id = this.armId, h = id ? HOLD[id] : undefined, sh = a.shield && !a.twoHand ? (a.shield === 'broquel' ? 1 : 2) : 0;
@@ -241,7 +251,7 @@ export class ActorView {
       this.shieldMesh.visible = vis;
     }
     const sip = A.kind === 'heal' && t / A.dur > 0.12 && t / A.dur < 0.86;
-    if (sip && !this.flask) this.flask = this.rigidOf(this.x.kits.arm('frasco').geo);
+    if (sip && !this.flask) this.flask = this.rigidOf(this.x.kits.arm('frasco'));
     if (this.flask) { this.flask.visible = sip && vis; if (sip) { // tips up as it reaches the mouth
       const tip = smooth(0.24, 0.42, t / A.dur) * (1 - smooth(0.68, 0.84, t / A.dur)); mA.makeRotationX(-tip * 1.5); mR.multiplyMatrices(b.off, mA); mR.copyPosition(b.off); this.put(this.flask, mR); } }
     if (this.bow && this.string && this.arrow) {
@@ -259,7 +269,7 @@ export class ActorView {
   /** Flash, dissolve, upgrade sheen. */
   private surface(a: Actor, t: number): void {
     const u = this.mat.u, w = this.matW.u, A = a.action, player = a.kind === 'player';
-    const fl = a.hitT < 0.4 ? 0.5 * Math.exp(-a.hitT * 15) : 0; u.uFlash.value.w = fl; w.uFlash.value.w = 0;
+    const fl = a.hitT < 0.2 ? Math.exp(-a.hitT * 26) : 0; u.uFlash.value.w = fl; w.uFlash.value.w = 0;
     if (player) u.uFlash.value.set(1, 0.42, 0.3, fl); else u.uFlash.value.set(1, 0.93, 0.8, fl);
     let d = 0;
     if (A.kind === 'dead') {
@@ -268,15 +278,18 @@ export class ActorView {
     this.gone = d; u.uDissolve.value.x = d; w.uDissolve.value.x = d > 0 ? sat(d * 1.4 - 0.1) : 0;
     if (this.arm) w.uDissolve.value.z = this.arm.tip;
     if (player) { const l = this.x.level; w.uSheen.value.set(1, 0.66, 0.32, l > 0 ? 0.05 + l * 0.05 : 0); }
-    this.skin.mesh.castShadow = !this.ghost && d < 0.5;
+    // shadows follow what is shown
+    const cast = this.shadow && d < 0.5; if (this.skin.cast) this.skin.cast.visible = cast && this.visible; for (const h of this.held) if (h.cast) h.cast.visible = cast && h.mesh.visible;
   }
   /** Fully dissolved: can be recycled. */
   get dead(): boolean { return this.dieT >= 0 && this.gone >= 1; }
-  setVisible(v: boolean): void { this.visible = v; this.skin.show(v && this.gone < 1); if (!v) for (const m of [this.armMesh, this.shieldMesh, this.flask, this.arrow, this.bow, this.string?.mesh]) if (m) m.visible = false; }
-  setShadow(on: boolean): void { this.skin.mesh.castShadow = on && !this.ghost && this.gone < 0.5; for (const m of [this.armMesh, this.shieldMesh, this.bow]) if (m) m.castShadow = on && !this.ghost; }
+  setVisible(v: boolean): void { this.visible = v; this.skin.show(v && this.gone < 1); if (!v) { for (const h of this.held) { h.mesh.visible = false; if (h.cast) h.cast.visible = false; } if (this.string) this.string.mesh.visible = false; } }
+  /** Swaps in the light meshes when the viewer is far. */
+  setFar(on: boolean): void { const g = on ? this.skin.kit.lo : this.skin.kit.geo; if (this.skin.mesh.geometry !== g) { this.skin.mesh.geometry = g; if (this.skin.shell) this.skin.shell.geometry = g; } for (const h of this.held) { const w = on ? h.lo : h.hi; if (h.mesh.geometry !== w) h.mesh.geometry = w; } }
+  setShadow(on: boolean): void { this.shadow = on; }
   dispose(): void {
     for (const s of this.skins.values()) s.dispose();
-    for (const m of [this.armMesh, this.shieldMesh, this.flask, this.arrow, this.bow] as (Object3D | null)[]) m?.removeFromParent();
+    for (const h of this.held) { h.mesh.removeFromParent(); h.cast?.removeFromParent(); } this.held.length = 0;
     this.string?.dispose(); this.mat.dispose(); this.matW.dispose();
   }
 }

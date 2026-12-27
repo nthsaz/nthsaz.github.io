@@ -15,9 +15,11 @@ export const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b
 export const dot3 = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Tessellation scale for everything built from here on. 1 = hero mesh, ~0.5 = distant or phone mesh. */
-let DET = 1;
-export const setDetail = (k: number): void => { DET = k; };
-const S = (n: number, lo: number): number => (DET >= 1 ? n : Math.max(Math.min(n, lo), Math.round(n * DET)));
+let DET = 1, SPECK = 0;
+/** `speck` is for shadows and for things a few dozen pixels tall: parts smaller than this many metres go, and round things turn angular. */
+export const setDetail = (k: number, speck = 0): void => { DET = k; SPECK = speck; };
+export const getDetail = (): number => DET;
+const S = (n: number, lo: number): number => (DET >= 1 ? n : Math.max(Math.min(n, SPECK ? Math.max(3, Math.ceil(lo * 0.7)) : lo), Math.round(n * DET)));
 
 export class Part {
   p: number[] = [];
@@ -96,7 +98,7 @@ export const join = (...ps: Part[]): Part => { const r = new Part(); for (const 
 
 /** Box centred on the origin with chamfered edges. `tx`,`tz` taper the top (1 = none). */
 export function box(w: number, h: number, d: number, bevel = 0.02, tx = 1, tz = tx): Part {
-  const g = new Part(), hx = w / 2, hy = h / 2, hz = d / 2, b = Math.min(bevel, hx * 0.95, hy * 0.95, hz * 0.95);
+  const g = new Part(), hx = w / 2, hy = h / 2, hz = d / 2, b = DET < 0.45 ? 0 : Math.min(bevel, hx * 0.95, hy * 0.95, hz * 0.95);
   const V: number[][] = []; // [corner][axis] -> vertex
   const id = (sx: number, sy: number, sz: number) => (sx > 0 ? 1 : 0) + (sy > 0 ? 2 : 0) + (sz > 0 ? 4 : 0);
   const put = (x: number, y: number, z: number, u: number, v: number) => {
@@ -261,7 +263,7 @@ const ccw = (poly: V2[]): V2[] => {
 };
 /** Outline in xy extruded along z (centred), with chamfered rims. */
 export function prism(outline: V2[], depth: number, bevel = 0.01, holes: V2[][] = []): Part {
-  if (DET < 0.75 && bevel < 0.012) bevel = 0;
+  if (DET < 0.45 || (DET < 0.75 && bevel < 0.012)) bevel = 0;
   const g = new Part(), out = ccw(outline), hz = depth / 2;
   const cap = (z: number, front: boolean, d: number) => {
     const o2 = d ? inset(out, d) : out, h2 = holes.map(h => { const c = ccw(h); return d ? inset(c, -d) : c; });
@@ -373,6 +375,7 @@ export function ico(r: number, detail = 1, fn?: (n: V3) => number): Part {
 }
 /** Chunky stone: an icosphere cut by random planes so it gets flat broken faces. Sits on y = 0. */
 export function rock(rx: number, ry: number, rz: number, seed: number, detail = 1): Part {
+  if (DET < 0.5) detail--;
   const cuts: { n: V3; d: number }[] = [];
   for (let k = 0; k < 9; k++) {
     const a = hash(seed, k, 1) * TAU, y = hash(seed, k, 2) * 2 - 1, c = Math.sqrt(1 - y * y);
@@ -412,6 +415,8 @@ export const L = { PLAIN: 0, BLOCKS: 1, FLAGS: 2, ROCK: 3, WOOD: 4, METAL: 5, CL
 export interface Surf { c: number; l: number; r: number; m: number; e: number }
 /** colour (sRGB hex), layer, roughness, metalness, glow 0..1 */
 export const surf = (c: number, l: number, r: number, m = 0, e = 0): Surf => ({ c, l, r, m, e });
+/** Parts given this surface are left out. */
+export const NONE: Surf = { c: 0, l: -1, r: 0, m: 0, e: 0 };
 export const mixHex = (a: number, b: number, t: number): number => {
   const f = (s: number) => Math.round(lerp((a >> s) & 255, (b >> s) & 255, t)) << s;
   return f(16) | f(8) | f(0);
@@ -455,12 +460,15 @@ export class Builder {
   shade: Shade | null = null;
   constructor(readonly skinned = false) {}
   get verts(): number { return this.pos.length / 3; }
+  get empty(): boolean { return !this.pos.length && !this.stamps.length; }
 
   add(part: Part, s: Surf, o: AddOpts = {}): this {
+    if (s.l < 0) return this;
     const P = part.p, I = part.i, n = part.n, F = I.length / 3;
     this.marks.push(this.verts);
-    // specks nobody sees at distance
-    if (DET < 0.75 && this.skinned && !s.e) { let lo = 1e9, hi = -1e9, l2 = 1e9, h2 = -1e9; for (let k = 0; k < P.length; k += 3) { lo = Math.min(lo, P[k] + P[k + 2]); hi = Math.max(hi, P[k] + P[k + 2]); l2 = Math.min(l2, P[k + 1]); h2 = Math.max(h2, P[k + 1]); } if (Math.max(hi - lo, h2 - l2) < 0.035) return this; }
+    // specks nobody sees at distance, or in a shadow
+    const speck = SPECK || (DET < 0.75 && this.skinned ? 0.035 : 0);
+    if (speck && !s.e) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let k = 0; k < P.length; k++) { const a = k % 3; if (P[k] < lo[a]) lo[a] = P[k]; if (P[k] > hi[a]) hi[a] = P[k]; } if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) < speck) return this; }
     const group = weld(P, n), cosC = Math.cos((o.crease ?? 52) * Math.PI / 180), flat = !!o.flat;
     const fn = new Float32Array(F * 6);
     const start = new Int32Array(n + 1);

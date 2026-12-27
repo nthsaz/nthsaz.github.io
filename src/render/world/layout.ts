@@ -1,12 +1,14 @@
 import { type AreaId, BELLS, FLOORS, type Floor, GATES, LEVERS, PICKUPS, PROPS, type Prop, SPAWNS } from '../../shared/world';
 import { TAU, fbm3, hash, lerp, smooth } from '../core/math';
-import { type Baked, Builder, L, Part, type V3, box, prism, surf } from '../core/sculpt';
+import { type Baked, Builder, L, Part, type V3, box, getDetail, prism, surf } from '../core/sculpt';
 import { isRamp, stepsOf, treadY } from './ground';
 import { farChunks } from './far';
 import * as S from './stone';
 
 /** Where everything stands. The world is cut into chunks that are baked one by one, nearest first. */
-export interface Chunk { area: AreaId; x: number; z: number; r: number; y: number; /** seen from far away through the fog */ far: boolean; build(b: Builder): void }
+export interface Chunk { area: AreaId; x: number; z: number; r: number; y: number; /** seen from far away through the fog, where a plainer copy stands in */ far: boolean; /** always out of reach: one plain copy serves */ dim?: boolean; /** walls the great front hides from the distance */ inner?: boolean; build(b: Builder, as: Copy): void }
+/** near: everything. far: a plain stand-in. cast: only what throws a shadow, never drawn */
+export type Copy = 'near' | 'far' | 'cast';
 /** Vertical plane segment the camera may not cross below `top`. axis 'x' = plane at constant x. */
 export interface Wall { axis: 'x' | 'z'; at: number; a: number; b: number; top: number; base: number; gate?: string }
 export interface Post { x: number; z: number; r: number; top: number }
@@ -16,7 +18,7 @@ const mat = (x: number, y: number, z: number, yaw = 0, sx = 1, sy = sx, sz = sx)
 
 // ---- shared pieces, baked on first use
 const cache = new Map<string, Baked>();
-const piece = (key: string, make: () => Baked): Baked => { let b = cache.get(key); if (!b) cache.set(key, b = make()); return b; };
+const piece = (name: string, make: () => Baked): Baked => { const key = `${name}@${getDetail()}${S.variant()}`; let b = cache.get(key); if (!b) cache.set(key, b = make()); return b; };
 export const dropPieces = (): void => cache.clear();
 
 interface Edge { floor: Floor; side: 'N' | 'S' | 'W' | 'E'; a: number; b: number }
@@ -71,12 +73,12 @@ function occlusion(x: number, z: number): number {
   return k;
 }
 /** Colour, layer, roughness and depth of each floor. */
-const PAVE: Record<string, [number, number, number]> = { adro: [0x6a6552, L.GRASS, 0.95], necropole: [0x74807a, L.FLAGS, 0.6], catedral: [0x9c9789, L.TILES, 0.42], campanario: [0xa1998a, L.FLAGS, 0.62] };
+const PAVE: Record<string, [number, number, number]> = { adro: [0x6a6552, L.GRASS, 0.95], necropole: [0x7c7c74, L.FLAGS, 0.6], catedral: [0x8f8b92, L.TILES, 0.42], campanario: [0x85828e, L.FLAGS, 0.62] };
 /** Worn track through the churchyard: distance from the line of slabs. */
 export const pathDist = (x: number, z: number): number => Math.min(Math.abs(x + Math.sin(z * 0.21) * 0.9) - 1.15, Math.abs(Math.hypot(x, z) - 1.9) - 1.0);
 
-function flatFloor(b: Builder, f: Floor, z0: number, z1: number): void {
-  const [c, l, r] = PAVE[f.area], step = 1, nx = Math.max(1, Math.round((f.x1 - f.x0) / step)), nz = Math.max(1, Math.round((z1 - z0) / step)), g = new Part(), yard = f.area === 'adro';
+function flatFloor(b: Builder, f: Floor, z0: number, z1: number, step = getDetail() < 0.5 ? 1.5 : 1): void {
+  const [c, l, r] = PAVE[f.area], nx = Math.max(1, Math.round((f.x1 - f.x0) / step)), nz = Math.max(1, Math.round((z1 - z0) / step)), g = new Part(), yard = f.area === 'adro';
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = lerp(f.x0, f.x1, i / nx), z = lerp(z0, z1, j / nz), dip = yard ? -0.035 - fbm3(x * 0.3, 1, z * 0.3, 2) * 0.04 : 0; g.vert(x, f.y0 + dip, z, x, -z); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; g.quad(a, a + nx + 1, a + nx + 2, a + 1); }
   b.add(g, surf(c, l, r), { crease: 80 });
@@ -184,9 +186,13 @@ landmark('campanario', 0, 0, -351, 42, true, b => {
   const t = S.TONES.campanario; mass(b, -27, 27, -10, 13.55, -378, -324.2, t.dark, 0.96); mass(b, -28, 28, 12.3, 13.3, -379, -323, t.trim, 1);
   for (const q of [-1, 1]) for (let i = -2; i <= 2; i++) { mass(b, q * 27.4 - 1.3, q * 27.4 + 1.3, -10, 11.6, -351 + i * 10 - 1.5, -351 + i * 10 + 1.5, t.stone, 0.7); mass(b, i * 10 - 1.5, i * 10 + 1.5, -10, 11.6, -379.2, -376.8, t.stone, 0.7); }
 });
-export const BELFRY = { x: 0, z: -351, y: 14, bell: 8.6, top: 31 };
-for (const [i, qx, qz] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]]) landmark('campanario', qx * 24.4, 28, -351 + qz * 24.4, 26, true, b => { b.stamp(piece('belfryPier', () => S.belfryPier(S.TONES.campanario, 21, 23.2, BELFRY.top - 14)), mat(qx * 24.4, 13.4, -351 + qz * 24.4, [0, -Math.PI / 2, Math.PI, Math.PI / 2][i])); });
-landmark('campanario', 0, 34, -351, 20, true, b => { b.stamp(piece('crown', () => S.belfryCrown(S.TONES.campanario)), mat(0, BELFRY.top, -351)); b.stamp(piece('greatBell', () => S.greatBell()), mat(0, BELFRY.y + BELFRY.bell, -351, 0.4)); });
+/** The silent bell hangs in its own arch past the north edge of the last terrace, where every fight looks. */
+export const BELFRY = { x: 0, z: -387, y: 14, lip: 3.3 };
+for (const [i, qx, qz] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]]) landmark('campanario', qx * 24.4, 28, -351 + qz * 24.4, 26, true, b => { b.stamp(piece('belfryPier', () => S.belfryPier(S.TONES.campanario, 21, 23.2, 17)), mat(qx * 24.4, 13.4, -351 + qz * 24.4, [0, -Math.PI / 2, Math.PI, Math.PI / 2][i])); });
+landmark('campanario', BELFRY.x, 24, BELFRY.z, 36, true, b => { b.stamp(piece('bellArch', () => S.bellArch(S.TONES.campanario)), mat(BELFRY.x, BELFRY.y, BELFRY.z)); });
+landmark('campanario', BELFRY.x, 25, BELFRY.z, 12, true, b => { b.stamp(piece('greatBell', () => S.greatBell()), mat(BELFRY.x, BELFRY.y + BELFRY.lip, BELFRY.z, -0.12, 8 / 7)); });
+// ornament of the three arenas
+for (const [area, v, y, z] of [['necropole', 0, -2, -107], ['catedral', 1, 4, -231], ['campanario', 2, 14, -351]] as [AreaId, number, number, number][]) landmark(area, 0, y, z, 15, false, b => { b.stamp(piece(`inlay${v}`, () => S.inlay(v, S.TONES[area])), mat(0, y + 0.004, z)); });
 // banners along the nave and the choir
 landmark('catedral', 0, 10, -172, 34, false, b => { let i = 0; for (const z of [-150.5, -157.2]) for (const q of [-1, 1]) b.stamp(piece(`banner${i % 2}`, () => S.banner(4.4, i % 2 ? 0x5a2023 : 0x2a3b55, i)), mat(q * 13.2, 12.6, z + (i++ % 3) * 0.3, q > 0 ? -Math.PI / 2 : Math.PI / 2)); for (const q of [-1, 1]) for (const z of [-188.5, -196]) b.stamp(piece(`banner${i % 2}`, () => S.banner(4.4, i % 2 ? 0x5a2023 : 0x2a3b55, i)), mat(q * 13.2, 12.4, z, (i++, q > 0 ? -Math.PI / 2 : Math.PI / 2))); });
 
@@ -209,11 +215,13 @@ export function chunks(): Chunk[] {
     const n = Math.max(1, Math.round((f.z1 - f.z0) / SIZE));
     for (let i = 0; i < n; i++) {
       const z1 = f.z1 - ((f.z1 - f.z0) * i) / n, z0 = f.z1 - ((f.z1 - f.z0) * (i + 1)) / n, w = (f.x1 - f.x0) / 2, inside = (z: number): boolean => z >= z0 && z < z1 + (i === 0 ? 0.001 : 0);
-      out.push({ area: f.area, x: (f.x0 + f.x1) / 2, y: Math.max(f.y0, f.y1) + (f.area === 'catedral' ? 6 : 1), z: (z0 + z1) / 2, r: Math.hypot(w + 4, (z1 - z0) / 2 + 2, f.area === 'catedral' ? 11 : 3), far: f.area === 'catedral' && !isRamp(f), build(b) {
+      out.push({ area: f.area, x: (f.x0 + f.x1) / 2, y: Math.max(f.y0, f.y1) + (f.area === 'catedral' ? 6 : 1), z: (z0 + z1) / 2, r: Math.hypot(w + 4, (z1 - z0) / 2 + 2, f.area === 'catedral' ? 11 : 3), far: f.area === 'catedral' && !isRamp(f), inner: true, build(b, as) {
         for (const e of EDGES) if (e.floor === f) wallRun(b, e, z0 - (i === n - 1 ? 0.01 : 0), z1 + (i === 0 ? 0.01 : 0));
-        for (const p of PROPS) if (p.x >= f.x0 && p.x <= f.x1 && inside(p.z) && p.kind !== 'brazier') prop(b, p); else if (p.kind === 'brazier' && p.x >= f.x0 && p.x <= f.x1 && inside(p.z)) prop(b, p);
+        for (const p of PROPS) if (p.x >= f.x0 && p.x <= f.x1 && inside(p.z) && (as !== 'far' || p.kind === 'pillar')) prop(b, p);
+        if (as === 'far') { flatFloor(b, f, z0, z1, 7); return; }
         for (const s of BELLS) if (s.x >= f.x0 && s.x <= f.x1 && inside(s.z)) b.stamp(piece(`shrine${f.area}`, () => S.shrine(S.TONES[f.area])), mat(s.x, f.y0, s.z));
         for (const l of LEVERS) if (l.x >= f.x0 && l.x <= f.x1 && inside(l.z)) b.stamp(piece('lever', () => S.leverBase(S.TONES[f.area])), mat(l.x, f.y0, l.z, Math.PI / 2));
+        if (as === 'cast') return;
         dressing(b, f, z0, z1);
         if (isRamp(f)) stairs(b, f); else { flatFloor(b, f, z0, z1); if (f.id === 'adro') slabs(b, z0, z1); }
       } });

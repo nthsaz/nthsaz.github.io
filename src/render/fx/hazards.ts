@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, Quaternion, type Scene, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, Quaternion, type Scene, ShaderMaterial, Vector3 } from 'three';
 import type { GameState, Hazard } from '../../shared/types';
 import type { Kits } from '../actors/kits';
 import type { Quality } from '../api';
@@ -33,7 +33,7 @@ const MAXC = 14;
 /** Everything dangerous that is not a body: drawn from the state each frame. */
 export class HazardView {
   private readonly hands: InstancedMesh; private readonly arrows: InstancedMesh; private readonly mat: UberMaterial; private readonly cols: Mesh; private readonly colAt: InstancedBufferAttribute; private readonly colArg: InstancedBufferAttribute; private readonly waves: Mesh; private readonly waveAt: InstancedBufferAttribute; private readonly waveArg: InstancedBufferAttribute; private readonly mats: ShaderMaterial[] = []; private readonly orbs: Mesh; private readonly orbAt: InstancedBufferAttribute; private readonly orbHue: InstancedBufferAttribute; private acc = 0;
-  constructor(scene: Scene, G: Globals, kits: Kits, q: Quality, private readonly px: Particles, private readonly dc: Decals) {
+  constructor(scene: Scene, G: Globals, kits: Kits, q: Quality, private readonly px: Particles, private readonly dc: Decals, private readonly top: Decals) {
     this.mat = createUber(G, 'item', q); this.mat.u.uRim.value.set(1.1, 0.42, 0.14, 2.2);
     this.hands = new InstancedMesh(hand(), this.mat, MAXC); this.arrows = new InstancedMesh(kits.arm('flecha').geo, this.mat, 12); for (const m of [this.hands, this.arrows]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.instanceMatrix.setUsage(DynamicDrawUsage); m.count = 0; m.visible = false; scene.add(m); }
     const inst = (g: BufferGeometry, n: number, k: string): InstancedBufferAttribute => { const a = new InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(DynamicDrawUsage); g.setAttribute(k, a); return a; };
@@ -42,14 +42,14 @@ export class HazardView {
     // columns: an open tube whose light climbs and frays
     const cg = new InstancedBufferGeometry(), cp: number[] = [], ci: number[] = [], S = 20; for (let j = 0; j <= 6; j++) for (let i = 0; i <= S; i++) cp.push(i / S, j / 6, 0); for (let j = 0; j < 6; j++) for (let i = 0; i < S; i++) { const a = j * (S + 1) + i; ci.push(a, a + 1, a + S + 2, a, a + S + 2, a + S + 1); }
     cg.setAttribute('position', new BufferAttribute(new Float32Array(cp), 3)); cg.setIndex(ci); this.colAt = inst(cg, MAXC, 'at'); this.colArg = inst(cg, MAXC, 'arg'); cg.instanceCount = 0;
-    const cm = new ShaderMaterial({ uniforms: { ...G }, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+    const cm = new ShaderMaterial({ uniforms: { ...G }, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`attribute vec4 at, arg; varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF; void main() { float a = position.x * 6.28318; vec3 n = vec3( cos( a ), 0.0, sin( a ) ); float w = at.w * ( 0.72 + 0.28 * pow( 1.0 - position.y, 2.0 ) ) * arg.z; vec3 p = at.xyz + n * w + vec3( 0.0, position.y * arg.y, 0.0 ); vUv = position.xy; vA = arg; vWp = p; vF = abs( dot( normalize( cameraPosition.xz - p.xz ), n.xz ) ); gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF;
 void main() { float y = vUv.y; vec2 q = vec2( vUv.x * 1.5 + vA.w, y * 0.9 - uTime * 1.15 ); vec4 n = noiseTex( q ), m = noiseTex( q * vec2( 2.0, 1.7 ) + 0.4 );
   float f = n.g * 0.65 + m.r * 0.45 - y * 0.62 + 0.1, a = smoothstep( 0.24, 0.62, f ) * smoothstep( 0.0, 0.03, y + 0.02 ), hot = smoothstep( 0.5, 0.9, f + ( 1.0 - y ) * 0.2 );
-  vec3 c = mix( vec3( 1.0, 0.22, 0.04 ), vec3( 1.0, 0.78, 0.42 ), hot ) * a * ( 0.7 + hot * 2.4 ) * ( 0.35 + 0.65 * pow( 1.0 - vF, 1.2 ) + 0.4 * vF * hot );
-  gl_FragColor = vec4( c * vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ), 1.0 );
+  float sh = 0.4 + 0.6 * pow( 1.0 - vF, 1.2 ) + 0.3 * vF * hot, k = vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ); vec3 c = mix( vec3( 1.0, 0.2, 0.03 ), vec3( 1.0, 0.62, 0.24 ), hot ) * a * ( 0.6 + hot * 1.05 ) * sh;
+  gl_FragColor = vec4( c * k, min( 0.62, a * sh * k * 0.6 ) );
   ${end}
 }` });
     this.cols = new Mesh(cg, cm);
@@ -85,13 +85,13 @@ void main() { float r = length( vP ), an = atan( vP.y, vP.x ); float n = noiseTe
     for (const h of st.hazards) {
       const c = h.hostile ? HOT : KIND, y = surfaceY(h.y), warm = h.delay > 0 && h.t < 0, t = h.t - lag, prog = h.delay > 0 ? sat(1 + t / h.delay) : 1, R = h.radius;
       if (h.kind === 'shockwave') {
-        if (warm) this.dc.put(D.WARN, h.x, y, h.z, R, ...c, prog); else { const q = sat(t / h.life); this.dc.put(D.FRONT, h.x, y, h.z, R * 1.08, ...c, q / 1.08, 1 - q * 0.45); if (nw < 6) { this.waveAt.setXYZW(nw, h.x, y - 0.03, h.z, Math.max(0.2, R * q)); this.waveArg.setXYZW(nw++, (1 - smooth(0.75, 1, q)) * 1.1, 0.75 * (1 - q * 0.35), 0, 0); }
+        if (warm) this.top.put(D.WARN, h.x, y, h.z, R, ...c, prog); else { const q = sat(t / h.life); this.top.put(D.FRONT, h.x, y, h.z, R * 1.08, ...c, q / 1.08, 1 - q * 0.45); if (nw < 6) { this.waveAt.setXYZW(nw, h.x, y - 0.03, h.z, Math.max(0.2, R * q)); this.waveArg.setXYZW(nw++, (1 - smooth(0.75, 1, q)) * 1.1, 0.75 * (1 - q * 0.35), 0, 0); }
           if (puff) for (let i = 0; i < 4; i++) { const a = Math.random() * TAU, r = R * q; this.px.emit(P.SMOKE, h.x + Math.cos(a) * r, y + 0.15, h.z + Math.sin(a) * r, Math.cos(a) * 2.4, 0.9, Math.sin(a) * 2.4, 0.7, 0.25, 0.95, 0.16, 0.13, 0.11, 0.4, -0.6, 2); } }
       } else if (h.kind === 'pillar') {
-        if (warm) { this.dc.put(D.WARN, h.x, y, h.z, R, ...c, prog); if (puff && Math.random() < 0.28 + prog * 0.4) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R; this.px.emit(P.SPARK, h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0, 1.2 + prog * 3, 0, 0.6, 0.025, 0.01, 1, 0.45, 0.12, 0, 0, 1); } }
-        else if (nc < MAXC) { const q = sat(t / h.life), rise = easeOut(q / 0.22, 3), out = 1 - smooth(0.55, 1, q); this.colAt.setXYZW(nc, h.x, y - 0.05, h.z, R * 0.95); this.colArg.setXYZW(nc++, 1.7 * out * smooth(0, 0.08, q), 6.8 * rise + 0.2, lerp(1.12, 0.86, q), (h.id % 17) * 0.13); this.dc.put(D.CRACK, h.x, y, h.z, R * 1.25, ...c, q * 0.6, 1.2); }
+        if (warm) { this.top.put(D.WARN, h.x, y, h.z, R, ...c, prog); if (puff && Math.random() < 0.28 + prog * 0.4) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R; this.px.emit(P.SPARK, h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0, 1.2 + prog * 3, 0, 0.6, 0.025, 0.01, 1, 0.45, 0.12, 0, 0, 1); } }
+        else if (nc < MAXC) { const q = sat(t / h.life), rise = easeOut(q / 0.22, 3), out = 1 - smooth(0.55, 1, q); this.colAt.setXYZW(nc, h.x, y - 0.05, h.z, R * 0.95); this.colArg.setXYZW(nc++, 1.25 * out * smooth(0, 0.08, q), 6.8 * rise + 0.2, lerp(1.12, 0.86, q), (h.id % 17) * 0.13); this.dc.put(D.CRACK, h.x, y, h.z, R * 1.25, ...c, q * 0.6, 1.2); }
       } else if (h.kind === 'gravehand') {
-        if (warm) { this.dc.put(D.WARN, h.x, y, h.z, R, ...c, prog); if (puff && Math.random() < 0.5) { const a = Math.random() * TAU, r = Math.random() * R * 0.6; this.px.emit(P.SMOKE, h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0, 0.8, 0, 0.6, 0.12, 0.4, 0.1, 0.08, 0.06, 0.6, 0, 1); } }
+        if (warm) { this.top.put(D.WARN, h.x, y, h.z, R, ...c, prog); if (puff && Math.random() < 0.5) { const a = Math.random() * TAU, r = Math.random() * R * 0.6; this.px.emit(P.SMOKE, h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0, 0.8, 0, 0.6, 0.12, 0.4, 0.1, 0.08, 0.06, 0.6, 0, 1); } }
         else if (nh < MAXC) { const q = sat(t / h.life), up = easeOut(q / 0.2, 4) * (1 - smooth(0.62, 1, q)), k = R * 1.08; Q.setFromAxisAngle(UP, h.yaw + (h.id % 7) * 0.9); const grab = 1 - smooth(0.16, 0.34, q) * 0.16; M.compose(V.set(h.x, y - (1 - up) * 2.6 * k * 0.62, h.z), Q, W.set(k * grab, k * (0.94 + up * 0.1), k * grab)); this.hands.setMatrixAt(nh++, M); this.dc.put(D.CRACK, h.x, y, h.z, R * 1.15, ...c, q * 0.7, 1); }
       } else {
         const x = h.x - h.vx * lag * (warm ? 0 : 1), z = h.z - h.vz * lag * (warm ? 0 : 1);

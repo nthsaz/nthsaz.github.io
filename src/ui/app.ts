@@ -26,8 +26,6 @@ import { type Settings, SettingsStore } from './settings';
 import { openStore } from './storage';
 
 export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
-/** Not in the renderer contract; used when the renderer happens to offer it. */
-type Calmable = Renderer & { setReducedMotion?(on: boolean): void };
 
 const SAVE = 'jornada', AUTOSAVE = 20;
 const hasWebGL = () => {
@@ -116,7 +114,7 @@ export class App implements Ctx {
       return false;
     }
     this.quality = this.settings.value.quality;
-    (this.renderer as Calmable).setReducedMotion?.(this.settings.value.reducedMotion);
+    this.renderer.setReducedMotion(this.settings.value.reducedMotion);
     this.renderer.setTitleMode(this.scene === 'title');
     this.resize();
     return true;
@@ -158,7 +156,7 @@ export class App implements Ctx {
     this.root.classList.toggle('calm', v.reducedMotion); this.root.classList.toggle('big-text', v.textScale > 1.25);
     this.fitTouch();
     this.audio.setVolume(v.volume);
-    if (this.renderer) { if (v.quality !== this.quality) { this.quality = v.quality; this.renderer.setQuality(v.quality); } (this.renderer as Calmable).setReducedMotion?.(v.reducedMotion); this.dirty = 3; }
+    if (this.renderer) { if (v.quality !== this.quality) { this.quality = v.quality; this.renderer.setQuality(v.quality); } this.renderer.setReducedMotion(v.reducedMotion); this.dirty = 3; }
     if (this.menus) this.refreshGlyphs();
   }
   private device(d: Device) {
@@ -274,7 +272,8 @@ export class App implements Ctx {
   private pump() { const ev = this.game.drainEvents(); if (ev.length) this.onEvents(ev); }
   private onEvents(ev: GameEvent[]) {
     const st = this.game.state, me = st.player.id, yaw = this.camera.rig.yaw, { input } = this;
-    this.renderer?.onEvents(ev, st); this.hud.onEvents(ev, st, yaw); this.audio.onEvents(ev, st, yaw); this.hints.onEvents(ev, st);
+    // These only tell what happened. A fault in one is reported, and must not cost the player the bell, the fall or the save below.
+    for (const tell of [() => this.renderer?.onEvents(ev, st), () => this.hud.onEvents(ev, st, yaw), () => this.audio.onEvents(ev, st, yaw), () => this.hints.onEvents(ev, st)]) try { tell(); } catch (e) { console.error(e); }
     let stop = 0, keep = false;
     for (const e of ev) switch (e.type) {
       case 'hit':

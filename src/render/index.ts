@@ -22,8 +22,8 @@ interface Set3 { q: Quality; scene: Scene; G: Globals; kits: Kits; world: World;
 
 class Stage implements Renderer {
   private readonly gl: WebGLRenderer; private s: Set3; private readonly follow = new FollowCamera(); private w = 1; private h = 1; private time = 0; private title = false; private titleOf: GameState | null = null; private titleSt: GameState | null = null;
-  private readonly frustum = new Frustum(); private readonly vp = new Matrix4(); private readonly was = new Vector3(1e9, 0, 0); private calls = 0; private tris = 0; private grey = 0; private white = 0; private hurt = 0; private smear = 0; private frame = 0; private gone = false;
-  private readonly cam = { shake: (k: number): void => this.follow.shake(k), punch: (k: number): void => { this.follow.punch(k); if (!this.follow.calm) this.smear = Math.max(this.smear, k); }, flash: (k: number): void => { this.white = Math.max(this.white, this.follow.calm ? k * 0.4 : k); } };
+  private readonly frustum = new Frustum(); private readonly vp = new Matrix4(); private readonly was = new Vector3(1e9, 0, 0); private calls = 0; private tris = 0; private grey = 0; private white = 0; private hurt = 0; private smear = 0; private frame = 0; private gone = false; private scale = 1;
+  private readonly cam = { shake: (k: number): void => this.follow.shake(k), punch: (k: number): void => { this.follow.punch(k); if (!this.follow.calm && k >= 0.5) this.smear = Math.max(this.smear, k); }, flash: (k: number): void => { this.white = Math.max(this.white, this.follow.calm ? k * 0.4 : k); } };
 
   constructor(canvas: HTMLCanvasElement, q: Quality) {
     this.gl = new WebGLRenderer({ canvas, antialias: q === 'baixa', alpha: false, stencil: false, powerPreference: 'high-performance' });
@@ -54,12 +54,12 @@ class Stage implements Renderer {
     const foe = st.lockId !== null ? s.crowd.views.get(st.lockId) ?? null : null;
     if (this.title) follow.title(this.time, me.pos.x, me.pos.z); else follow.update(st, rig, me, foe && foe.gone === 0 ? foe : null, dt);
     const c = follow.cam, a = s.world.air; s.world.update(st, this.time, dt, me.pos.x, me.pos.y, me.pos.z, c.position.x, c.position.z);
-    s.fx.update(st, s.crowd, this.time, dt, k, c.position.x, c.position.z); s.sky.params.copy(a.now.sky);
+    s.fx.update(st, s.crowd, this.time, dt, k, c.position.x, c.position.z); s.sky.params.copy(a.now.sky); s.sky.bank.copy(a.now.bank); s.G.uFocus.value.set(follow.focus.x, follow.focus.y, follow.focus.z, 0.75);
     this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     // the image itself reacts: colour drains with life, a blow whitens and smears for an instant
-    const hp = p.hp / Math.max(1, p.maxHp), dead = p.action.kind === 'dead'; this.grey = damp(this.grey, dead ? 0.75 : hp < 0.3 ? 0.32 * (1 - hp / 0.3) : 0, dead ? 1.4 : 3, dt); this.white = Math.max(0, this.white - dt * 0.45); this.smear = Math.max(0, this.smear - dt * 6); this.hurt = damp(this.hurt, hp < 0.3 && !dead ? 0.35 : 0, 3, dt);
+    const hp = p.hp / Math.max(1, p.maxHp), dead = p.action.kind === 'dead'; this.grey = damp(this.grey, dead ? 0.75 : hp < 0.3 ? 0.32 * (1 - hp / 0.3) : 0, dead ? 1.4 : 3, dt); this.white = Math.max(0, this.white - dt * 0.7); this.smear = Math.max(0, this.smear - dt * 9); this.hurt = damp(this.hurt, hp < 0.3 && !dead ? 0.35 : 0, 3, dt);
     gl.info.reset();
-    if (s.post) { const o = s.post, m = a.now; o.fx.set(this.smear * 0.9, this.grey, this.white, 1 + this.hurt); o.lift.set(m.lift.r, m.lift.g, m.lift.b); o.tint.set(m.tint.r, m.tint.g, m.tint.b); o.bloom.strength = m.bloom; gl.setRenderTarget(o.target); gl.clear(); gl.render(s.scene, c); o.render(m.exposure, this.time); }
+    if (s.post) { const o = s.post, m = a.now; o.fx.set(this.smear * 0.32, this.grey, this.white, 1 + this.hurt); o.lift.set(m.lift.r, m.lift.g, m.lift.b); o.tint.set(m.tint.r, m.tint.g, m.tint.b); o.bloom.strength = m.bloom; gl.setRenderTarget(o.target); gl.clear(); gl.render(s.scene, c); o.render(m.exposure, this.time); }
     else { gl.toneMappingExposure = a.now.exposure * (1 + this.white * 3); gl.setRenderTarget(null); gl.render(s.scene, c); }
     this.calls = gl.info.render.calls; this.tris = gl.info.render.triangles;
     // whatever is still unbuilt is made a piece at a time, away from fights
@@ -67,10 +67,13 @@ class Stage implements Renderer {
   }
   onEvents(events: GameEvent[], state: GameState): void { if (!this.gone && !this.title) this.s.fx.onEvents(events, state, this.s.crowd, this.cam); }
 
-  resize(w: number, h: number): void {
-    this.w = Math.max(1, w); this.h = Math.max(1, h); const [max, cap] = SCALE[this.s.q], dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, r = Math.min(dpr, max, Math.sqrt(cap / (this.w * this.h)));
-    this.gl.setPixelRatio(Math.max(0.5, r)); this.gl.setSize(this.w, this.h, false); const el = this.gl.domElement; this.s.post?.setSize(el.width, el.height); this.follow.resize(this.w / this.h);
+  resize(w: number, h: number): void { this.w = Math.max(1, w); this.h = Math.max(1, h); this.fit(); this.follow.resize(this.w / this.h); }
+  /** Applies the drawing size: device pixels, limited by the quality and by the scale the interface asks for on slow devices. */
+  private fit(): void {
+    const [max, cap] = SCALE[this.s.q], dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, r = Math.max(0.35, Math.min(dpr, max, Math.sqrt(cap / (this.w * this.h))) * this.scale), el = this.gl.domElement;
+    this.gl.setPixelRatio(r); this.gl.setSize(this.w, this.h, false); this.s.post?.setSize(el.width, el.height);
   }
+  setScale(k: number): void { k = clamp(k, 0.5, 1); if (Math.abs(k - this.scale) > 0.001) { this.scale = k; this.fit(); } }
   setQuality(q: Quality): void { if (q === this.s.q) return; this.drop(this.s); this.s = this.make(q); this.was.x = 1e9; this.resize(this.w, this.h); }
   setReducedMotion(on: boolean): void { this.follow.calm = on; }
   setTitleMode(on: boolean): void { if (on !== this.title) { this.title = on; this.titleOf = this.titleSt = null; this.was.x = 1e9; } }

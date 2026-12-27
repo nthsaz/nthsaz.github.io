@@ -8,6 +8,10 @@ export interface Renderer {
   resize(w: number, h: number): void; setQuality(q: Quality): void;
   /** world point to CSS pixels, null if behind camera */
   project(x: number, y: number, z: number): { x: number; y: number } | null;
+  /** camera shake, hit punch and smear off (prefers-reduced-motion) */
+  setReducedMotion(on: boolean): void;
+  /** 0.5..1, multiplies the drawing resolution on top of the quality's own limit; cheap, call right before render */
+  setScale(k: number): void;
   /** title-screen cinematic orbit */
   setTitleMode(on: boolean): void;
   /** draws a slowly turning item preview into the given 2D canvas (inventory) */

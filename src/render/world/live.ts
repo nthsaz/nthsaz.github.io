@@ -6,6 +6,7 @@ import { toGeometry } from '../core/bake';
 import { GLSL_COMMON, type Globals, type UberMaterial, createUber } from '../core/materials';
 import { damp, easeInOut, hash, sat } from '../core/math';
 import type { Quality } from '../api';
+import { setDetail } from '../core/sculpt';
 import * as S from './stone';
 
 /** Things in the world that move or change: bells, gates, the lever, pickups and the echo's mark. */
@@ -35,16 +36,13 @@ varying vec2 vP; varying vec3 vWp;
 void main() {
   // vP.x -4..4, vP.y 0..7.7; the fade amount comes through the model matrix scale of z being constant, so it is read from world noise
   float open = OPEN; float c = 0.08, top = 3.7 + sqrt( max( 0.0, pow( 4.0 + c, 2.0 ) - pow( abs( vP.x ) + c, 2.0 ) ) );
-  float edge = smoothstep( 0.0, 0.35, top - vP.y ) ;
-  float t = uTime; vec2 q = vP * vec2( 0.16, 0.1 );
-  vec4 w = noiseTex( q * 0.8 + vec2( t * 0.013, - t * 0.03 ) );
-  vec2 warp = ( w.rg - 0.5 ) * 0.42;
-  float a = noiseTex( q + warp + vec2( - t * 0.018, - t * 0.055 ) ).g, b = noiseTex( q * 2.3 - warp + vec2( t * 0.03, - t * 0.09 ) ).r;
-  float d = a * 0.65 + b * 0.35, wisps = smoothstep( 0.36, 0.74, d );
-  float side = smoothstep( 1.2, 0.0, min( 4.0 - abs( vP.x ), top - vP.y ) );
-  vec3 cold = uHor * 0.9 + uMoonGlow * 0.35, hot = vec3( 0.95, 0.98, 0.92 );
-  vec3 col = mix( cold, hot, wisps * 0.75 + side * 0.25 ) * ( 0.62 + wisps * 0.75 );
-  float al = edge * ( 0.72 + 0.28 * wisps ) * smoothstep( - 0.05, 0.25, vP.y + 0.1 );
+  float in1 = min( 4.05 - abs( vP.x ), top - vP.y ); float t = uTime;
+  vec2 q = vP * vec2( 0.13, 0.075 ); vec4 w = noiseTex( q * 0.7 + vec2( t * 0.004, - t * 0.008 ) ); vec2 warp = ( w.rg - 0.5 ) * 0.36;
+  float a = noiseTex( q + warp + vec2( - t * 0.005, - t * 0.014 ) ).g, b = noiseTex( q * vec2( 3.1, 1.1 ) - warp + vec2( t * 0.007, - t * 0.026 ) ).r;
+  float d = a * 0.62 + b * 0.38, folds = smoothstep( 0.34, 0.78, d ), edge = smoothstep( 0.0, 0.95, in1 + ( b - 0.5 ) * 0.9 );
+  vec3 deep = mix( uGnd, uZen, 0.55 ) * 0.5, pale = mix( uHor, uLow, 0.25 ) * 0.36;
+  vec3 col = mix( deep, pale, folds * ( 0.35 + 0.65 * smoothstep( 7.0, 0.5, vP.y ) ) );
+  float al = edge * ( 0.86 + 0.14 * folds );
   float gone = open * 1.25 - d * 0.55 - vP.y * 0.03; al *= ( 1.0 - smoothstep( 0.0, 0.3, gone ) ) * SEE;
   col = applyFog( col, vWp, cameraPosition );
   gl_FragColor = vec4( col, al );
@@ -77,7 +75,7 @@ void main() { float r = length( vUv ), a = atan( vUv.y, vUv.x ), t = uTime;
 }`,
     });
     this.beamGeo = new PlaneGeometry(1, 1).translate(0, 0.5, 0); this.flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.build(); scene.add(this.root);
+    setDetail(q === 'alta' ? 0.86 : q === 'media' ? 0.7 : 0.4); this.build(); setDetail(1); scene.add(this.root);
   }
 
   private hued(base: PlaneGeometry, r: number, g: number, b: number, a: number, sx = 1, sy = 1): PlaneGeometry { const q = base.clone().scale(sx, sy, base === this.flat ? sx : 1); q.setAttribute('hue', new BufferAttribute(new Float32Array(16).map((_, i) => [r, g, b, a][i % 4]), 4)); return q; }
@@ -126,7 +124,7 @@ void main() { float r = length( vUv ), a = atan( vUv.y, vUv.x ), t = uTime;
     this.lit.u.uGlow.value = 0.9 + Math.sin(time * 9.3) * 0.07 + Math.sin(time * 15.7) * 0.05;
     for (const v of this.gates) {
       const open = s.closedGates.includes(v.g.id) ? 0 : 1; const rate = v.g.kind === 'fog' ? 0.85 : v.g.kind === 'bossDoor' ? 0.42 : 0.4;
-      v.k = this.first ? open : v.k < open ? Math.min(open, v.k + dt * rate) : Math.max(open, v.k - dt * 1.6); const e = easeInOut(v.k), near = Math.abs(v.g.z - fz) < 120;
+      v.k = this.first ? open : v.k < open ? Math.min(open, v.k + dt * rate) : Math.max(open, v.k - dt * 1.6); const e = easeInOut(v.k), near = Math.abs(v.g.z - fz) < (v.g.kind === 'fog' ? 90 : 58);
       if (v.g.kind === 'fog') { const between = (cz - v.g.z + 0.4) * (fz - v.g.z) < 0 || Math.abs(cz - v.g.z) < 0.8; v.see = this.first ? 1 : damp(v.see, between ? 0.05 : 1, 7, dt); for (const m of v.parts) { const u = (m.material as ShaderMaterial).uniforms; m.visible = near && v.k < 1; u.uK.value = v.k; u.uSee.value = v.see; } }
       else if (v.g.kind === 'bossDoor') v.parts.forEach((m, i) => { m.visible = near; m.rotation.y = i ? Math.PI + e * 2.92 : -e * 2.92; m.position.z = v.g.z + 0.02 + (i ? 0.0 : 0) + e * 0.16; });
       else for (const m of v.parts) { m.visible = near; m.position.y = v.y + e * 6.3; m.scale.y = 1 - e * 0.46; }

@@ -5,16 +5,23 @@ import type { Kits } from '../actors/kits';
 import type { Quality } from '../api';
 import { toGeometry } from '../core/bake';
 import { GLSL_COMMON, type Globals, type UberMaterial, createUber, setUberQuality } from '../core/materials';
-import { clamp, damp, hash } from '../core/math';
+import { clamp, damp, hash, smooth } from '../core/math';
 import { Builder, setDetail } from '../core/sculpt';
-import { type Chunk, LAMPS, type Lamp, chunks, dropPieces } from './layout';
+import { type Chunk, type Copy, LAMPS, type Lamp, chunks, dropPieces } from './layout';
 import { Live } from './live';
 import { Air } from './mood';
+import { setPlain } from './stone';
 import { CloudSea, Water } from './water';
 
-interface Slab { c: Chunk; mesh: Mesh | null }
+interface Slab { c: Chunk; mesh: Mesh | null; lo: Mesh | null; cast: Mesh | null }
+/** Layer seen by the sun alone. */
+const CAST = 2;
+/** detail of near and of distant geometry */
+const DETAIL: Record<Quality, [number, number]> = { alta: [0.86, 0.34], media: [0.7, 0.3], baixa: [0.44, 0.24] };
 const LIGHTS: Record<Quality, number> = { alta: 6, media: 4, baixa: 2 };
 export const MOON = new Vector3(-0.36, 0.56, -0.75).normalize();
+/** Above the clouds the moon hangs low behind the great bell: where it is seen, and where its light comes from. */
+const LOW_DISC = new Vector3(-0.075, 0.118, -1).normalize(), LOW_LIGHT = new Vector3(-0.3, 0.42, -0.86).normalize();
 
 /** Flames and candle halos, drawn as one batch of upright billboards. */
 class Fires {
@@ -64,18 +71,20 @@ export class World {
   constructor(private readonly scene: Scene, private readonly G: Globals, kits: Kits, private readonly q: Quality) {
     const age: Record<AreaId, [number, number, number]> = { adro: [0.34, 0.5, 0x46552f], necropole: [0.72, 0.62, 0x3b5238], catedral: [0.3, 0.2, 0x4a5240], campanario: [0.22, 0.24, 0x5a5a3a] };
     for (const a of Object.keys(age) as AreaId[]) { const m = this.mats[a] = createUber(G, 'world', q); m.u.uAge.value.set(age[a][0], age[a][1], 0, 0); m.u.uMoss.value.set(age[a][2]); }
-    this.slabs = chunks().map(c => ({ c, mesh: null }));
-    this.live = new Live(G, kits, q, scene); this.water = new Water(G, q === 'baixa' ? 0 : 1); this.clouds = new CloudSea(G, q === 'baixa' ? 2 : q === 'media' ? 3 : 5); this.fires = new Fires(G); scene.add(this.water.mesh, this.clouds.mesh, this.fires.mesh);
+    this.slabs = chunks().map(c => ({ c, mesh: null, lo: null, cast: null }));
+    this.live = new Live(G, kits, q, scene); this.water = new Water(G, q === 'baixa' ? 0 : 1); this.clouds = new CloudSea(G, q === 'baixa' ? 2 : q === 'media' ? 3 : 4, q === 'baixa' ? 26 : q === 'media' ? 60 : 96); this.fires = new Fires(G); scene.add(this.water.mesh, this.clouds.mesh, this.fires.mesh);
     const size = q === 'alta' ? 2048 : q === 'media' ? 1536 : 1024; this.span = q === 'alta' ? 23 : q === 'media' ? 20 : 15; this.texel = (this.span * 2) / size;
-    const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(size, size); const c = s.shadow.camera; c.left = c.bottom = -this.span; c.right = c.top = this.span; c.near = 1; c.far = 130; s.shadow.bias = -0.0004; s.shadow.normalBias = this.texel * 1.6; s.shadow.radius = 1.5; scene.add(s, s.target);
+    const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(size, size); const c = s.shadow.camera; c.left = c.bottom = -this.span; c.right = c.top = this.span; c.near = 1; c.far = 54 + this.span * 1.5 + 5; s.shadow.bias = -0.0004; s.shadow.normalBias = this.texel * 1.6; s.shadow.radius = 1.5; c.layers.enable(CAST); scene.add(s, s.target);
     for (let i = 0; i < LIGHTS[q]; i++) { const l = new PointLight(0xffffff, 0, 12, 1.8); scene.add(l); this.points.push({ light: l, lamp: null, k: 0 }); }
     G.uMoonDir.value.copy(MOON);
   }
 
   private build(s: Slab): void {
-    const b = new Builder(); if (this.q === 'baixa') setDetail(0.62); else if (this.q === 'media') setDetail(0.85);
-    s.c.build(b); setDetail(1);
-    const m = new Mesh(toGeometry(b.bake()), this.mats[s.c.area]); m.castShadow = s.c.r < 60; m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m); s.mesh = m;
+    const [hi, lo] = DETAIL[this.q], make = (detail: number, as: Copy): Mesh | null => {
+      const b = new Builder(); setDetail(detail, as === 'near' ? 0 : 0.32); setPlain(as !== 'near', as === 'cast'); s.c.build(b, as); setDetail(1); setPlain(false); if (b.empty) return null;
+      const m = new Mesh(toGeometry(b.bake()), this.mats[s.c.area]); m.castShadow = as === 'cast'; m.receiveShadow = as === 'near'; m.matrixAutoUpdate = false; m.visible = as !== 'far'; if (as === 'cast') m.layers.set(CAST); this.scene.add(m); return m;
+    };
+    s.mesh = s.c.dim ? make(lo * 1.4, 'far') : make(hi, 'near'); if (s.mesh) s.mesh.visible = true; if (s.c.far && !s.c.dim) s.lo = make(lo, 'far'); if (s.c.r < 60 && !(s.c.area === 'campanario' && s.c.z < -380)) s.cast = make(lo, 'cast');
   }
   private order(x: number, z: number): void { const d = (c: Chunk): number => Math.hypot(c.x - x, c.z - z) - c.r - (c.far ? 40 : 0); this.slabs.sort((a, b) => d(a.c) - d(b.c)); }
   /** Builds what surrounds a point before it is first seen. */
@@ -88,9 +97,10 @@ export class World {
     const G = this.G, f = floorAt(fx, fz); if (f) this.area = f.area;
     this.air.update(this.area, dt); this.air.apply(G); G.uTime.value = time;
     const gust = Math.sin(time * 0.31) * 0.5 + Math.sin(time * 0.83 + 1) * 0.3; G.uWind.value.set(0.55 + gust * 0.35, 0.25 + gust * 0.2, 0.6 + gust * 0.4, time);
+    const climb = smooth(-248, -286, fz); DIR.copy(MOON).lerp(LOW_LIGHT, climb).normalize(); G.uMoonDir.value.copy(MOON).lerp(LOW_DISC, climb).normalize();
     // moonlight follows, snapped to whole shadow texels so edges do not crawl
-    const s = this.sun, t = this.texel, r = new Vector3().crossVectors(UP, MOON).normalize(), u = V.crossVectors(MOON, r); const px = fx * r.x + fy * r.y + fz * r.z, py = fx * u.x + fy * u.y + fz * u.z, dx = Math.round(px / t) * t - px, dy = Math.round(py / t) * t - py;
-    s.target.position.set(fx + r.x * dx + u.x * dy, fy + r.y * dx + u.y * dy, fz + r.z * dx + u.z * dy); s.position.copy(s.target.position).addScaledVector(MOON, 70); s.color.copy(this.air.now.moon); s.intensity = this.air.now.power;
+    const s = this.sun, t = this.texel, r = R.crossVectors(UP, DIR).normalize(), u = V.crossVectors(DIR, r); const px = fx * r.x + fy * r.y + fz * r.z, py = fx * u.x + fy * u.y + fz * u.z, dx = Math.round(px / t) * t - px, dy = Math.round(py / t) * t - py;
+    s.target.position.set(fx + r.x * dx + u.x * dy, fy + r.y * dx + u.y * dy, fz + r.z * dx + u.z * dy); s.position.copy(s.target.position).addScaledVector(DIR, 54); s.color.copy(this.air.now.moon); s.intensity = this.air.now.power;
     // lamps: the nearest few get a real light, faded by distance so swaps are not seen
     if ((this.tick++ & 7) === 0) {
       const lit = st.progress.bells, best = LAMPS.filter(l => l.kind !== 'shrine' || lit.includes(l.id!)).map(l => ({ l, d: Math.hypot(l.x - fx, l.z - fz) })).filter(q => q.d < 34).sort((a, b) => a.d - b.d).slice(0, this.points.length).map(q => q.l);
@@ -98,17 +108,17 @@ export class World {
     }
     for (const p of this.points) { p.k = damp(p.k, p.lamp ? 1 : 0, 3, dt); if (!p.lamp && p.k < 0.02) p.k = 0; const l = p.lamp, id = l ? l.x * 0.7 + l.z : 0; p.light.intensity = p.k * (l ? l.power * (0.88 + 0.08 * Math.sin(time * 8.7 + id) + 0.05 * Math.sin(time * 13.1 + id * 2)) : p.light.intensity * 0.9); }
     this.fires.update(st.progress.bells);
-    const far = this.q === 'baixa' ? 70 : 120; for (const q of this.slabs) if (q.mesh) q.mesh.visible = q.c.far || Math.hypot(q.c.x - cx, q.c.z - cz) - q.c.r < far;
+    const far = this.q === 'baixa' ? 48 : 82, swap = this.q === 'alta' ? 46 : this.q === 'media' ? 38 : 18; for (const q of this.slabs) if (q.mesh) { const d = Math.hypot(q.c.x - cx, q.c.z - cz) - q.c.r; q.mesh.visible = d < (q.lo ? swap : far); if (q.lo) q.lo.visible = d >= swap && (!q.c.inner || d < (this.q === 'baixa' ? 78 : 96)); }
     this.clouds.mesh.visible = cz < -120; this.water.mesh.visible = cz > -330;
     this.live.update(st, time, dt, fx, fz, cz); void clamp; void hash;
   }
   cut(): void { this.air.cut(); this.live.cut(); for (const p of this.points) { p.lamp = null; p.k = 0; } this.tick = 0; }
   setQuality(q: Quality): void { for (const m of Object.values(this.mats)) setUberQuality(m, 'world', q); }
   /** For tests and tuning. */
-  sizes(): { area: string; x: number; z: number; tris: number }[] { return this.slabs.map(s => ({ area: s.c.area, x: Math.round(s.c.x), z: Math.round(s.c.z), tris: s.mesh ? s.mesh.geometry.index!.count / 3 : -1 })); }
+  sizes(): { area: string; x: number; z: number; tris: number; lo: number; cast: number }[] { return this.slabs.map(s => ({ area: s.c.area, x: Math.round(s.c.x), z: Math.round(s.c.z), tris: s.mesh ? s.mesh.geometry.index!.count / 3 : -1, lo: s.lo ? s.lo.geometry.index!.count / 3 : 0, cast: s.cast ? s.cast.geometry.index!.count / 3 : 0 })); }
   dispose(): void {
-    for (const s of this.slabs) if (s.mesh) { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); } for (const m of Object.values(this.mats)) m.dispose();
+    for (const s of this.slabs) for (const m of [s.mesh, s.lo, s.cast]) if (m) { m.removeFromParent(); m.geometry.dispose(); } for (const m of Object.values(this.mats)) m.dispose();
     this.live.dispose(); this.water.mesh.removeFromParent(); this.water.dispose(); this.clouds.mesh.removeFromParent(); this.clouds.dispose(); this.fires.mesh.removeFromParent(); this.fires.dispose(); this.sun.shadow.dispose(); this.sun.removeFromParent(); this.sun.target.removeFromParent(); for (const p of this.points) p.light.removeFromParent(); dropPieces();
   }
 }
-const UP = new Vector3(0, 1, 0), V = new Vector3();
+const UP = new Vector3(0, 1, 0), V = new Vector3(), R = new Vector3(), DIR = new Vector3();

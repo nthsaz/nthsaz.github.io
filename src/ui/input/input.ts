@@ -65,9 +65,9 @@ export class Input {
   private padIndex = -1; private padsAllowed = typeof navigator !== 'undefined' && 'getGamepads' in navigator;
   private navDir: Nav | null = null; private navWait = 0;
   private stick: Vec2 = { x: 0, y: 0 }; private aim: Vec2 = { x: 0, y: 0 };
-  private lockPending = false; private everLocked = false; private lockFails = 0; private lockLostAt = -1e9;
+  private lockPending = false; private everLocked = false; private lockFails = 0; private lockLostAt = -1e9; /** when the game itself gave the mouse back */ private letAt = -1e9;
   private drag: { moved: number; tap: Action | null } | null = null;
-  private mouseButtons = 0; private lastTouch = -1e9;
+  private mouseButtons = 0; private lastTouch = -1e9; private coming: Device | null = null; private comingAt = 0;
   private captured = '';
   private capture: { kind: 'key' | 'pad'; done: (c: Captured) => void; armed: boolean; shift: string } | null = null;
   private off: (() => void)[] = [];
@@ -84,7 +84,7 @@ export class Input {
     on(window, 'mousedown', this.onMouseDown, cap); on(window, 'mouseup', this.onMouseUp, cap); on(window, 'mousemove', this.onMouseMove);
     on(window, 'wheel', this.onWheel, { passive: false });
     on(window, 'contextmenu', (e: Event) => e.preventDefault());
-    on(window, 'pointerdown', this.onPointerDown, cap);
+    on(window, 'pointerdown', this.onPointerDown, cap); on(window, 'click', this.onClick, cap);
     on(window, 'blur', () => this.releaseAll());
     on(document, 'visibilitychange', () => this.releaseAll());
     on(document, 'pointerlockchange', this.onLockChange); on(document, 'pointerlockerror', this.onLockError);
@@ -133,13 +133,14 @@ export class Input {
     this.roll.cancel(); this.drag = null; this.mouseButtons = 0;
     this.touchMove.x = this.touchMove.y = 0; this.touchSprint = false;
   }
-  setDevice(d: Device) { if (d !== this.device) { this.device = d; this.hooks.onDevice(d); } }
+  setDevice(d: Device) { this.coming = null; if (d !== this.device) { this.device = d; this.hooks.onDevice(d); } }
 
   /** Once per frame, before the ticks. */
   update(dt: number) {
     dt = Math.min(dt, .05); // a stall must not turn a tap into a hold
     this.roll.update(dt);
     this.pollPad(dt);
+    if (this.coming && performance.now() - this.comingAt > 700) this.setDevice(this.coming); // it was a scroll, no click is coming
     if (this.mode !== 'play') return;
     this.look.x += (+this.isHeld('camRight') - +this.isHeld('camLeft')) * KEY_RATE * dt;
     this.look.y += (+this.isHeld('camDown') - +this.isHeld('camUp')) * KEY_RATE * .6 * dt;
@@ -200,16 +201,19 @@ export class Input {
   private onPointerDown = (e: PointerEvent) => {
     this.hooks.onGesture();
     if (e.pointerType !== 'mouse') {
-      this.lastTouch = performance.now(); this.setDevice('touch');
+      this.lastTouch = performance.now(); this.pointWith('touch');
       if (this.capture) this.endCapture(null);
     }
   };
+  /** Buttons change size and place with the device. In a menu that waits for the click, or it would land on whatever moved under the finger. */
+  private pointWith(d: Device) { if (this.mode === 'play') this.setDevice(d); else if (d !== this.device) { this.coming = d; this.comingAt = performance.now(); } }
+  private onClick = () => { if (this.coming) this.setDevice(this.coming); };
   /** Browsers follow a touch with fake mouse events. */
   private fakeMouse = () => performance.now() - this.lastTouch < 900;
   private onMouseDown = (e: MouseEvent) => {
     if (this.fakeMouse()) return;
     if (this.capture) return this.captureMouse(e);
-    this.setDevice('keys');
+    this.pointWith('keys');
     if (this.mode !== 'play' || !this.surface.contains(e.target as Node)) return;
     if (e.button) e.preventDefault(); // autoscroll, back/forward
     window.focus(); // inside a frame the keyboard only follows after this
@@ -266,14 +270,18 @@ export class Input {
       p?.catch?.(this.onLockError);
     } catch { this.onLockError(); }
   }
-  private unlockPointer() { if (this.pointerLocked) try { document.exitPointerLock(); } catch { /* already gone */ } }
+  private unlockPointer() { if (this.pointerLocked) { this.letAt = performance.now(); try { document.exitPointerLock(); } catch { /* already gone */ } } }
   private onLockChange = () => {
     const on = document.pointerLockElement === this.surface, was = this.pointerLocked;
     this.pointerLocked = on; this.lockPending = false;
     if (on) {
       this.everLocked = true; this.lockFails = 0; this.dragLook = false;
       if (this.mode !== 'play') this.unlockPointer(); // a menu opened while the browser was deciding
-    } else if (was && this.mode === 'play') { this.lockLostAt = performance.now(); this.releaseAll(); this.hooks.onAction('pause'); }
+    } else if (was && this.mode === 'play') {
+      // The browser takes a moment to give the mouse back. If the menu that asked for it is already closed, take it again: that was not Esc.
+      if (performance.now() - this.letAt < 1000) { this.letAt = -1e9; this.lockPointer(); return; }
+      this.lockLostAt = performance.now(); this.releaseAll(); this.hooks.onAction('pause');
+    }
   };
   private onLockError = () => {
     if (!this.lockPending) return; // event and promise both report the same failure

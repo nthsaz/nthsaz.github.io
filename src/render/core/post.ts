@@ -21,7 +21,7 @@ export class Post {
     this.down = new ShaderMaterial({
       uniforms: { t: { value: null }, px: { value: new Vector2() }, th: { value: 0 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
       fragmentShader: /* glsl */`uniform sampler2D t; uniform vec2 px; uniform float th; varying vec2 vUv;
-vec3 s( vec2 o ) { return min( texture2D( t, vUv + o * px ).rgb, vec3( 24.0 ) ); }
+vec3 s( vec2 o ) { return min( texture2D( t, vUv + o * px ).rgb, vec3( 7.0 ) ); }
 void main() { vec3 a = s( vec2( - 1.0, - 1.0 ) ), b = s( vec2( 1.0, - 1.0 ) ), c = s( vec2( - 1.0, 1.0 ) ), d = s( vec2( 1.0, 1.0 ) ), e = s( vec2( 0.0 ) );
   if ( th > 0.0 ) { // luminance weighting stops single hot pixels from flickering
     vec4 w = 1.0 / ( 1.0 + vec4( max( a.r, max( a.g, a.b ) ), max( b.r, max( b.g, b.b ) ), max( c.r, max( c.g, c.b ) ), max( d.r, max( d.g, d.b ) ) ) ); vec3 m = ( a * w.x + b * w.y + c * w.z + d * w.w ) / dot( w, vec4( 1.0 ) );

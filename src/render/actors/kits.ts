@@ -13,9 +13,9 @@ import { buildRei } from './rei';
 import type { ClothSpec, Rig } from './rig';
 
 /** A finished character mesh plus what is needed to move it. */
-export interface Kit { geo: BufferGeometry; rig: Rig; cloths: ClothSpec[]; bones: number; height: number; extras: Extra[]; tris: number }
-export interface ArmKit extends Omit<Arm, 'baked'> { geo: BufferGeometry }
-export interface ShieldKit extends Omit<ShieldModel, 'baked'> { geo: BufferGeometry }
+export interface Kit { geo: BufferGeometry; /** the same bones with a third of the triangles, for actors far from the viewer */ lo: BufferGeometry; rig: Rig; cloths: ClothSpec[]; bones: number; height: number; extras: Extra[]; tris: number }
+export interface ArmKit extends Omit<Arm, 'baked'> { geo: BufferGeometry; /** for shadows and for far away */ lo: BufferGeometry }
+export interface ShieldKit extends Omit<ShieldModel, 'baked'> { geo: BufferGeometry; lo: BufferGeometry }
 
 const BUILD: Record<string, () => Model> = {
   penitente: buildPenitente, lanceiro: buildLanceiro, arqueiro: buildArqueiro, guardiao: buildGuardiao,
@@ -32,7 +32,8 @@ export class Kits {
   private queue: (() => void)[] = [];
   constructor(private q: Quality) {}
 
-  private detail(key: string): number { return this.q === 'alta' ? (HERO.has(key) || /\d$/.test(key) ? 1 : 0.78) : this.q === 'media' ? (HERO.has(key) ? 0.8 : /\d$/.test(key) ? 0.72 : 0.6) : HERO.has(key) ? 0.62 : 0.5; }
+  private detail(key: string): number { return this.q === 'alta' ? (HERO.has(key) || /\d$/.test(key) ? 1 : 0.78) : this.q === 'media' ? (HERO.has(key) ? 0.8 : /\d$/.test(key) ? 0.72 : 0.6) : HERO.has(key) ? 0.58 : /\d$/.test(key) ? 0.5 : 0.42; }
+  private get rigid(): number { return this.q === 'alta' ? 0.9 : this.q === 'media' ? 0.72 : 0.44; }
   has(key: string): boolean { return this.kits.has(key); }
   kit(key: string): Kit {
     let k = this.kits.get(key);
@@ -41,18 +42,19 @@ export class Kits {
       const m = BUILD[key]();
       setDetail(1);
       const geo = toGeometry(bakeAO(m.b.bake(), { cells: this.q === 'baixa' ? 44 : 60 }));
-      this.kits.set(key, k = { geo, rig: m.rig, cloths: m.cloths, bones: m.bones, height: m.height, extras: m.extras ?? [], tris: geo.index!.count / 3 });
+      setDetail(this.q === 'baixa' ? 0.2 : 0.36, 0.085); const m2 = BUILD[key](); setDetail(1); const lo = m2.bones === m.bones ? toGeometry(bakeAO(m2.b.bake(), { cells: 34 })) : geo;
+      this.kits.set(key, k = { geo, lo, rig: m.rig, cloths: m.cloths, bones: m.bones, height: m.height, extras: m.extras ?? [], tris: geo.index!.count / 3 });
     }
     return k;
   }
   arm(id: ArmId): ArmKit {
     let a = this.arms.get(id);
-    if (!a) { setDetail(this.q === 'baixa' ? 0.7 : 1); const { baked, ...rest } = buildArm(id); setDetail(1); this.arms.set(id, a = { ...rest, geo: toGeometry(baked) }); }
+    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildArm(id); setDetail(0.3, 0.03); const lo = toGeometry(buildArm(id).baked); setDetail(1); this.arms.set(id, a = { ...rest, geo: toGeometry(baked), lo }); }
     return a;
   }
   shield(id: ShieldId): ShieldKit {
     let a = this.shields.get(id);
-    if (!a) { setDetail(this.q === 'baixa' ? 0.7 : 1); const { baked, ...rest } = buildShield(id); setDetail(1); this.shields.set(id, a = { ...rest, geo: toGeometry(baked) }); }
+    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildShield(id); setDetail(0.3, 0.05); const lo = toGeometry(buildShield(id).baked); setDetail(1); this.shields.set(id, a = { ...rest, geo: toGeometry(baked), lo }); }
     return a;
   }
   /** Builds later, one per call of `work`. */
@@ -64,6 +66,6 @@ export class Kits {
   get pending(): number { return this.queue.length; }
   /** Runs one queued build. Returns false when nothing is left. */
   work(): boolean { const j = this.queue.shift(); j?.(); return !!j; }
-  dispose(): void { for (const k of this.kits.values()) k.geo.dispose(); for (const a of this.arms.values()) a.geo.dispose(); for (const s of this.shields.values()) s.geo.dispose(); this.kits.clear(); this.arms.clear(); this.shields.clear(); this.queue.length = 0; }
+  dispose(): void { for (const k of this.kits.values()) { k.geo.dispose(); k.lo.dispose(); } for (const a of [...this.arms.values(), ...this.shields.values()]) { a.geo.dispose(); a.lo.dispose(); } this.kits.clear(); this.arms.clear(); this.shields.clear(); this.queue.length = 0; }
 }
 export type { ArmorId };

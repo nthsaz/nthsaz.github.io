@@ -28,7 +28,8 @@ interface Hint {
 }
 const near = (n: Now, d: number) => n.foe !== null && n.dist < d;
 
-/** In order of urgency: the first one that applies wins. */
+/** In order of urgency: the first one that applies wins, and the first URGENT ones don't wait for a quieter one to be read. */
+const URGENT = 4;
 const HINTS: Hint[] = [
   { id: 'eco-lute', read: 7, text: 'Seu eco repete o que você fez antes de cair. Lute ao lado dele.', when: n => n.n.echoSummoned > 0 },
   { id: 'cura', read: 9, text: '{heal} beber do frasco', when: n => n.s.player.hp < n.s.player.maxHp * .5 && n.s.progress.flasks > 0 && n.s.player.hp > 0, done: n => n.n.heal > 0 },
@@ -109,13 +110,14 @@ export class Hints {
     if (this.at) {
       const over = this.at.done?.(now) ?? false;
       if (over || this.shownT > this.at.read) { this.learn(this.at.id); this.hide(); this.rest = over ? .8 : 2; } else if (this.shownT > 2 && !this.at.when(now)) { this.hide(); this.rest = 1; } else this.write(now);
-      return;
     }
     if (hold) return;
-    for (const x of HINTS) {
+    const until = this.at ? Math.min(URGENT, HINTS.indexOf(this.at)) : HINTS.length;
+    for (let i = 0; i < until; i++) {
+      const x = HINTS[i];
       if (this.seen.has(x.id)) continue;
       if (x.done?.(now)) { this.learn(x.id); continue; }
-      if (this.rest > 0 || !x.when(now)) continue;
+      if ((!this.at && this.rest > 0) || !x.when(now)) continue;
       this.at = x; this.shownT = 0; this.write(now); this.root.classList.add('on');
       return;
     }

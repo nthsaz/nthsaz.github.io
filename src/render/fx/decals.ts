@@ -5,7 +5,8 @@ import { GLSL_COMMON, type Globals } from '../core/materials';
 export const D = { SHADE: 0, WARN: 1, FRONT: 2, CIRCLE: 3, CRACK: 4 } as const;
 export class Decals {
   readonly mesh: Mesh; private readonly at: InstancedBufferAttribute; private readonly hue: InstancedBufferAttribute; private readonly arg: InstancedBufferAttribute; private readonly geo: InstancedBufferGeometry; private readonly mat: ShaderMaterial; private n = 0;
-  constructor(G: Globals, private readonly max: number) {
+  /** `over` draws after dust and sparks: for whatever the player must be able to read */
+  constructor(G: Globals, private readonly max: number, over = false) {
     const g = this.geo = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (k: string): InstancedBufferAttribute => { const a = new InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(DynamicDrawUsage); g.setAttribute(k, a); return a; }; this.at = at('at'); this.hue = at('hue'); this.arg = at('arg');
     this.mat = new ShaderMaterial({
@@ -36,7 +37,7 @@ void main() {
   #include <colorspace_fragment>
 }`,
     });
-    this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 57; this.mesh.matrixAutoUpdate = false;
+    this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = over ? 72 : 57; this.mesh.matrixAutoUpdate = false;
   }
   begin(): void { this.n = 0; }
   put(kind: number, x: number, y: number, z: number, radius: number, r: number, g: number, b: number, progress = 0, strength = 1): void { if (this.n >= this.max || radius <= 0) return; const i = this.n++; this.at.setXYZW(i, x, y, z, radius); this.hue.setXYZW(i, r, g, b, 1); this.arg.setXYZW(i, kind, progress, strength, 0); }

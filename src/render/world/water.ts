@@ -1,6 +1,7 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial, Vector3, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3, Vector4 } from 'three';
 import { FLOORS } from '../../shared/world';
 import { GLSL_COMMON, type Globals } from '../core/materials';
+import { TAU, hash, lerp, smooth } from '../core/math';
 
 export const WATER_Y = -1.93;
 const RIPPLES = 10;
@@ -54,32 +55,55 @@ void main() {
   dispose(): void { this.mesh.geometry.dispose(); this.mat.dispose(); }
 }
 
-/** Sea of cloud under the belfry: stacked sheets, each a little higher and thinner. */
+/** Sea of cloud under the belfry: stacked sheets for the floor of it, and swollen heads of cumulus standing around the terraces. */
 export class CloudSea {
-  readonly mesh: Mesh; private readonly mat: ShaderMaterial;
-  constructor(G: Globals, layers: number) {
+  readonly mesh = new Group(); private readonly mats: ShaderMaterial[] = []; private readonly geos: BufferGeometry[] = [];
+  constructor(G: Globals, layers: number, heads: number) {
     const pos: number[] = [], lay: number[] = [], idx: number[] = [];
-    for (let l = 0; l < layers; l++) { const n = pos.length / 3, y = 1.2 + (l / Math.max(1, layers - 1)) * 5.2; for (const [x, z] of [[-460, -254], [460, -254], [460, -860], [-460, -860]]) { pos.push(x, y, z); lay.push(l / Math.max(1, layers - 1)); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+    for (let l = 0; l < layers; l++) { const n = pos.length / 3, y = 1.4 + (l / Math.max(1, layers - 1)) * 6.4; for (const [x, z] of [[-460, -250], [460, -250], [460, -860], [-460, -860]]) { pos.push(x, y, z); lay.push(l / Math.max(1, layers - 1)); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('lay', new BufferAttribute(new Float32Array(lay), 1)); g.setIndex(idx);
-    this.mat = new ShaderMaterial({
+    const sheet = new ShaderMaterial({
       uniforms: { ...G }, transparent: true, depthWrite: false, side: DoubleSide,
       vertexShader: /* glsl */`attribute float lay; varying float vL; varying vec3 vWp; void main() { vL = lay; vWp = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying float vL; varying vec3 vWp;
-float puff( vec2 p ) { float t = uTime * 0.0045; return noiseTex( p * 0.0105 + vec2( t, t * 0.3 ) ).g * 0.62 + noiseTex( p * 0.031 - vec2( t * 1.4, t ) ).r * 0.28 + noiseTex( p * 0.09 + vec2( t * 2.0, 0.0 ) ).b * 0.1; }
+float puff( vec2 p ) { float t = uTime * 0.0035; return noiseTex( p * 0.0105 + vec2( t, t * 0.3 ) ).g * 0.62 + noiseTex( p * 0.031 - vec2( t * 1.4, t ) ).r * 0.28 + noiseTex( p * 0.09 + vec2( t * 2.0, 0.0 ) ).b * 0.1; }
 void main() {
-  float n = puff( vWp.xz ), th = mix( 0.12, 0.6, vL ), a = smoothstep( th, th + 0.2, n );
-  a *= smoothstep( - 254.0, - 282.0, vWp.z ); if ( a < 0.01 ) discard;
-  float lit = clamp( ( n - puff( vWp.xz + uMoonDir.xz * 9.0 ) ) * 3.2 + 0.5, 0.0, 1.0 );
+  float n = puff( vWp.xz ), th = mix( 0.08, 0.56, vL ), a = smoothstep( th, th + 0.2, n );
+  a *= smoothstep( 5.0, 30.0, abs( vWp.x ) + max( 0.0, - vWp.z - 262.0 ) * 1.4 ) * smoothstep( - 250.0, - 264.0, vWp.z ); if ( a < 0.01 ) discard;
+  float lit = clamp( ( n - puff( vWp.xz + uMoonDir.xz * 9.0 ) ) * 3.6 + 0.5, 0.0, 1.0 );
   vec3 d = normalize( vWp - cameraPosition ); float m = max( dot( d, uMoonDir ), 0.0 );
-  vec3 c = mix( mix( uZen, uHor, 0.35 ) * 0.75, uHor * 0.85 + uMoonGlow * 0.42, lit * ( 0.35 + 0.65 * vL ) ) + uMoonGlow * pow( m, 6.0 ) * 0.35;
+  vec3 c = mix( mix( uZen, uHor, 0.6 ), mix( uHor * 1.2, uLow, 0.25 + 0.6 * m * m ), lit * ( 0.4 + 0.6 * vL ) ) + uMoonGlow * pow( m, 5.0 ) * 0.3 * lit;
   c = applyFog( c, vWp, cameraPosition );
-  gl_FragColor = vec4( c, a * mix( 0.98, 0.7, vL ) );
+  gl_FragColor = vec4( c, a * mix( 0.98, 0.72, vL ) );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
     });
-    this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 56; this.mesh.matrixAutoUpdate = false;
+    // heads: upright cards sorted once from far to near, because the viewer never leaves the middle
+    const at: number[][] = [], gap = (x: number, z: number): number => { let d = 1e9; for (const [x0, x1, z0, z1] of [[-18, 18, -320, -272], [16, 36, -308, -288], [-28, 28, -380, -322], [-22, 22, -392, -380]]) d = Math.min(d, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))); return d; };
+    for (let i = 0; at.length < heads && i < heads * 6; i++) { const a = hash(i, 1, 61) * TAU, d = 44 + Math.pow(hash(i, 2, 61), 1.6) * 190, x = Math.cos(a) * d, z = -335 + Math.sin(a) * d, s = lerp(9, 34, smooth(40, 190, d)) * (0.75 + hash(i, 3, 61) * 0.6), q = gap(x, z); if (z > -262 || q < s * 0.8 + 3) continue; const top = lerp(8.5, 19, smooth(18, 150, q)) + (hash(i, 4, 61) - 0.4) * 5; at.push([x, top - s * 0.42, z, s, hash(i, 5, 61), d]); }
+    at.sort((p, q) => q[5] - p[5]); const hg = new InstancedBufferGeometry(); hg.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); hg.setIndex([0, 1, 2, 0, 2, 3]); hg.setAttribute('at', new InstancedBufferAttribute(new Float32Array(at.flatMap(p => p.slice(0, 4))), 4)); hg.setAttribute('seed', new InstancedBufferAttribute(new Float32Array(at.map(p => p[4])), 1)); hg.instanceCount = at.length;
+    const head = new ShaderMaterial({
+      uniforms: { ...G }, transparent: true, depthWrite: false,
+      vertexShader: /* glsl */`attribute vec4 at; attribute float seed; varying vec2 vP; varying vec3 vWp; varying float vS, vX; uniform vec3 uMoonDir;
+void main() { vec2 to = normalize( cameraPosition.xz - at.xz ); vec3 r = vec3( to.y, 0.0, - to.x ); vP = position.xy; vS = seed; vX = dot( normalize( uMoonDir.xz ), r.xz ); vWp = at.xyz + r * position.x * at.w * 1.35 + vec3( 0.0, position.y * at.w * 0.62, 0.0 ); gl_Position = projectionMatrix * viewMatrix * vec4( vWp, 1.0 ); }`,
+      fragmentShader: /* glsl */`${GLSL_COMMON}
+varying vec2 vP; varying vec3 vWp; varying float vS, vX;
+void main() {
+  vec2 p = vP, q = p * vec2( 0.3, 0.16 ) + vec2( vS * 7.3 + uTime * 0.0009, vS * 3.1 ); vec4 n = noiseTex( q ), m = noiseTex( q * 2.9 + 0.2 ), f = noiseTex( q * 8.0 );
+  float body = 1.0 - length( p * vec2( 1.0, p.y < 0.0 ? 0.85 : 1.1 ) ) + ( n.r - 0.5 ) * 0.7 + ( m.g - 0.5 ) * 0.42 + ( f.b - 0.5 ) * 0.14, far = distance( vWp, cameraPosition );
+  float a = smoothstep( 0.2, 0.34, body ) * smoothstep( - 0.95, - 0.2, p.y ) * smoothstep( 1.0, 0.8, abs( p.x ) ) * smoothstep( 12.0, 32.0, far ); if ( a < 0.01 ) discard;
+  float fw = max( dot( normalize( vWp - cameraPosition ), uMoonDir ), 0.0 ), thick = smoothstep( 0.22, 0.62, body );
+  float li = clamp( 0.12 + smoothstep( - 0.6, 0.8, p.y + ( m.r - 0.5 ) * 0.9 ) * 0.6 + vX * p.x * 0.35 + ( n.b - 0.5 ) * 0.6 + ( f.r - 0.5 ) * 0.25, 0.0, 1.0 );
+  vec3 c = mix( mix( uZen, uHor, 0.62 ), mix( uHor * 1.25, uLow, 0.3 + 0.5 * fw ), li ) + uMoonGlow * ( 1.0 - thick ) * ( 0.1 + 1.1 * pow( fw, 7.0 ) );
+  c = applyFog( c, vWp, cameraPosition );
+  gl_FragColor = vec4( c, a );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    });
+    for (const [geo, m] of [[g, sheet], [hg, head]] as [BufferGeometry, ShaderMaterial][]) { const o = new Mesh(geo, m); o.frustumCulled = false; o.renderOrder = 56; o.matrixAutoUpdate = false; this.mesh.add(o); this.mats.push(m); this.geos.push(geo); }
   }
-  dispose(): void { this.mesh.geometry.dispose(); this.mat.dispose(); }
+  dispose(): void { for (const g of this.geos) g.dispose(); for (const m of this.mats) m.dispose(); }
 }

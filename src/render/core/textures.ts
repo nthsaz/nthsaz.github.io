@@ -130,7 +130,7 @@ export function buildDetailPixels(N: number): Uint8Array {
   layers[8] = make((x, y, i, o) => {
     const u = (x / N) * 4, v = (y / N) * 4, cu = Math.floor(u), cv = Math.floor(v), fu = u - cu, fv = v - cv, d = Math.min(fu, 1 - fu, fv, 1 - fv);
     const id = hash(cu, cv, 8), dark = (cu + cv) & 1, chip = smooth(0.0, 0.05, d + (C[i] - 0.5) * 0.05), vein = smooth(0.035, 0, Math.abs(at(A, x + cu * 97, y + cv * 61) - 0.5)) * 0.6;
-    o[0] = chip * (0.8 + id * 0.12) + (C[i] - 0.5) * 0.03 + (id - 0.5) * (fu - 0.5) * 0.3; o[1] = lerp(0.15, dark ? 0.2 + vein * 0.14 : 0.52 - vein * 0.16 + (id - 0.5) * 0.08, chip); o[2] = lerp(0.75, 0.36 + (B[i] - 0.5) * 0.6, chip);
+    o[0] = chip * (0.8 + id * 0.12) + (C[i] - 0.5) * 0.03 + (id - 0.5) * (fu - 0.5) * 0.3; o[1] = lerp(0.15, dark ? 0.27 + vein * 0.12 + (id - 0.5) * 0.05 : 0.45 - vein * 0.13 + (id - 0.5) * 0.1, chip); o[2] = lerp(0.75, 0.36 + (B[i] - 0.5) * 0.6, chip);
   }, 2);
   // 9 leather
   {
