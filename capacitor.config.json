@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.nthsaz.ultimodobre",
+  "appName": "O Último Dobre",
+  "webDir": "dist",
+  "backgroundColor": "#0b1113",
+  "plugins": {
+    "SystemBars": { "hidden": true, "style": "DARK", "insetsHandling": "native", "initialViewportFitValueHint": "cover" }
+  }
+}

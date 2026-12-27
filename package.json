@@ -1,1 +1,32 @@
-{"name":"ultimo-dobre","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"vite","build":"tsc --noEmit && vite build","typecheck":"tsc --noEmit","test":"vitest run"},"dependencies":{"three":"^0.188.0"},"devDependencies":{"@types/three":"^0.188.0","typescript":"5.9","vite":"^8.4.6","vite-plugin-singlefile":"^2.3.4","vitest":"^5.1.2"}}
+{
+  "name": "ultimo-dobre",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "desktop": "npm run build && electron .",
+    "desktop:build": "npm run build && electron-builder --config desktop/builder.json --publish never",
+    "android": "npm run build && cap sync android"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "three": "^0.188.0",
+    "typescript": "5.9",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "description": "Um souls-like original em 3D para celular e computador",
+  "main": "desktop/main.cjs",
+  "desktopName": "ultimo-dobre.desktop",
+  "author": "nthsaz"
+}

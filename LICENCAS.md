@@ -1,0 +1,24 @@
+# Direitos e licenças
+
+**O Último Dobre** é uma obra original: história, nomes, modelos, texturas, letras, ícones, sons e música foram feitos para este jogo e nascem do próprio código. Não há arquivos de arte, fontes ou gravações de terceiros. Todos os direitos reservados ao dono deste repositório.
+
+## O que vai dentro do jogo
+
+| Biblioteca | Para quê | Licença | Uso comercial |
+|---|---|---|---|
+| [three.js](https://github.com/mrdoob/three.js) | desenho em 3D | MIT | permitido, mantendo o aviso de licença, que está na tela de créditos |
+
+## O que vai dentro dos aplicativos
+
+| Biblioteca | Onde | Licença | Uso comercial |
+|---|---|---|---|
+| [Electron](https://github.com/electron/electron) | Windows e Linux | MIT; os avisos do Chromium acompanham o aplicativo no arquivo `LICENSES.chromium.html` | permitido |
+| [Capacitor](https://github.com/ionic-team/capacitor) | Android | MIT | permitido |
+| AndroidX | Android | Apache 2.0 | permitido |
+
+As demais ferramentas em `package.json` só constroem e testam o jogo e não são distribuídas com ele.
+
+## Antes de vender ou publicar em lojas
+
+- Pesquise o nome **O Último Dobre** na base de marcas do [INPI](https://www.gov.br/inpi) e nas lojas. Esta checagem ainda não foi feita.
+- Troque a chave de teste do Android (`android/app/teste.keystore`), que é pública, por uma chave particular sua.

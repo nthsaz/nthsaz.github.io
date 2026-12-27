@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">O Último Dobre</string>
+    <string name="title_activity_main">O Último Dobre</string>
+    <string name="package_name">io.github.nthsaz.ultimodobre</string>
+    <string name="custom_url_scheme">io.github.nthsaz.ultimodobre</string>
+</resources>

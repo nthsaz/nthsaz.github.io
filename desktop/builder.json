@@ -1,0 +1,63 @@
+{
+  "appId": "io.github.nthsaz.ultimodobre",
+  "productName": "O Último Dobre",
+  "executableName": "ultimo-dobre",
+  "copyright": "O Último Dobre",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "desktop/main.cjs",
+    "desktop/preload.cjs",
+    "desktop/icon.png",
+    "dist/**",
+    "package.json",
+    "!node_modules/**"
+  ],
+  "asar": true,
+  "electronLanguages": [
+    "pt-BR",
+    "en-US"
+  ],
+  "artifactName": "ultimo-dobre-${version}-${os}-${arch}.${ext}",
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "desktop/icon.png"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "installerLanguages": [
+      "pt_BR"
+    ],
+    "language": "1046",
+    "shortcutName": "O Último Dobre",
+    "artifactName": "ultimo-dobre-${version}-windows-instalador.${ext}"
+  },
+  "portable": {
+    "artifactName": "ultimo-dobre-${version}-windows-portatil.${ext}"
+  },
+  "linux": {
+    "target": [
+      "AppImage"
+    ],
+    "category": "Game",
+    "icon": "desktop/icon.png",
+    "artifactName": "ultimo-dobre-${version}-linux.${ext}",
+    "syncDesktopName": true
+  },
+  "publish": null
+}
