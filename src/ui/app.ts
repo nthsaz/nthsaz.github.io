@@ -34,6 +34,14 @@ const hasWebGL = () => {
   try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; }
 };
 const seed = () => (Math.random() * 0x7fffffff) | 0;
+/** Resolves when the graphics card has really done everything asked so far. Many only build their programs at the first drawing, long after the page moved on. */
+const drawn = (gl: WebGL2RenderingContext | null) => new Promise<void>(go => {
+  const mark = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = Date.now() + PATIENCE;
+  if (!gl || !mark) return go();
+  gl.flush();
+  const ask = () => { if (gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost() && Date.now() < end) setTimeout(ask, 25); else { gl.deleteSync(mark); go(); } };
+  setTimeout(ask);
+});
 
 /** Ties the rules, the picture and everything the player touches together, and owns the clock. */
 export class App implements Ctx {
@@ -92,7 +100,7 @@ export class App implements Ctx {
     const found = this.load();
     this.game = found.game;
     if (!this.looping) { this.looping = true; this.last = performance.now(); requestAnimationFrame(this.frame); }
-    if (this.buildRenderer()) this.kindle(() => { this.toTitle(found); this.up = true; });
+    if (this.buildRenderer()) void this.kindle(() => { this.toTitle(found); this.up = true; });
   }
 
   // ---- the picture ----
@@ -110,9 +118,7 @@ export class App implements Ctx {
     try {
       this.renderer = this.parts.createRenderer(canvas, this.settings.value.quality);
     } catch (e) {
-      console.error(e);
-      this.fatal('O jogo não conseguiu montar a cidade', ['Algo falhou ao preparar a imagem. Fechar outras abas pesadas costuma ajudar.'], 'Tentar de novo', String((e as Error)?.message ?? e));
-      return false;
+      return this.unbuilt(e);
     }
     this.quality = this.settings.value.quality;
     this.renderer.setReducedMotion(this.settings.value.reducedMotion);
@@ -120,18 +126,23 @@ export class App implements Ctx {
     this.resize();
     return true;
   }
+  private unbuilt(e: unknown): false {
+    console.error(e);
+    this.fatal('O jogo não conseguiu montar a cidade', ['Algo falhou ao preparar a imagem. Fechar outras abas pesadas costuma ajudar.'], 'Tentar de novo', String((e as Error)?.message ?? e));
+    return false;
+  }
   /** Lets the graphics card prepare without freezing the page, draws the first picture and only then goes on. */
-  private kindle(then?: () => void) {
-    const r = this.renderer as Renderer & { prepare?(tell?: (done: number, total: number) => void): Promise<void> };
+  private async kindle(then?: () => void) {
+    const r = this.renderer as Renderer & { prepare?(tell?: (done: number, total: number) => void): Promise<void> }, mine = () => r === this.renderer && !this.fatalEl; // not lost or replaced meanwhile
     this.lit = false;
     let wait = 0;
     const late = new Promise<void>(go => { wait = window.setTimeout(go, PATIENCE); });
-    void Promise.race([r.prepare?.(this.up ? undefined : this.bootStep), late]).catch(e => console.error(e)).then(() => {
-      clearTimeout(wait);
-      if (r !== this.renderer || this.fatalEl) return; // lost or replaced meanwhile
-      this.lit = true; this.dirty = 3; this.last = performance.now();
-      if (then) { r.render(this.game.state, this.camera.rig, 1, 0); then(); }
-    });
+    try { await Promise.race([r.prepare?.(this.up ? undefined : this.bootStep), late]); } catch (e) { console.error(e); }
+    clearTimeout(wait);
+    if (then && mine()) try { r.render(this.game.state, this.camera.rig, 1, 0); await drawn(this.canvas.getContext('webgl2')); } catch (e) { this.unbuilt(e); }
+    if (!mine()) return;
+    this.lit = true; this.dirty = 3; this.last = performance.now();
+    then?.();
   }
   private bootStep = (done: number, total: number) => { document.getElementById('boot')?.style.setProperty('--done', String(total ? done / total : 0)); };
   /** The system took the graphics card away (sleep, too many tabs, driver reset). The rules are safe, only the picture is gone. */
@@ -144,7 +155,7 @@ export class App implements Ctx {
     this.fatalEl?.remove();
     const go = h('button', 'btn', { type: 'button', click: () => {
       el.remove(); this.fatalEl = null; this.menus.host.inert = false;
-      if (!this.up) this.start(); else if (this.buildRenderer()) { this.kindle(); this.input.setMode(this.menus.open ? 'menu' : 'play'); this.menus.refocus(); }
+      if (!this.up) this.start(); else if (this.buildRenderer()) { void this.kindle(); this.input.setMode(this.menus.open ? 'menu' : 'play'); this.menus.refocus(); }
     } }, action);
     const el = this.fatalEl = h('section', 'fatal', { role: 'alertdialog', 'aria-label': title }, h('div', 'fatal-box', null, logo(), h('h2', '', null, title), ...lines.map(l => h('p', '', null, l)), detail && h('pre', '', null, detail), go));
     document.getElementById('ui')!.append(el); this.menus.host.inert = true; this.input.setMode('menu');
@@ -173,7 +184,7 @@ export class App implements Ctx {
     this.audio.setVolume(v.volume);
     if (this.renderer) {
       const other = v.quality !== this.quality;
-      if (other) { this.quality = v.quality; this.renderer.setQuality(v.quality); this.kindle(); }
+      if (other) { this.quality = v.quality; this.renderer.setQuality(v.quality); void this.kindle(); }
       if (other || !v.autoQuality) { this.pace.reset(); this.renderer.setScale(1); }
       this.renderer.setReducedMotion(v.reducedMotion); this.dirty = 3;
     }
