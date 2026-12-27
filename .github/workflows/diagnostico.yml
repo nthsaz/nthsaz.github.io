@@ -1,12 +1,14 @@
 # Temporary: plays the Android app on a virtual phone with real touches.
 name: Diagnostico
 on:
+  workflow_dispatch:
   push:
-    paths: [.github/workflows/diagnostico.yml, scripts/diag-android.mjs]
+    paths: [.github/workflows/diagnostico.yml, 'scripts/diag-*']
 permissions:
   contents: write
 jobs:
   android:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}' }
@@ -37,3 +39,34 @@ jobs:
           say() { node -e 'const t = require("fs").readFileSync(process.argv[1], "utf8").slice(0, 30000); console.log(`::notice title=${process.argv[2]}::` + t.replace(/%/g, "%25").replace(/\r?\n/g, "%0A"))' "$1" "$2"; }
           say out/first.txt first; say out/again.txt again; say out/crash.txt crash
           (cd out && zip -q ../diag.zip *) && gh release upload v0.1.0 diag.zip --clobber
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env: { GH_TOKEN: '${{ github.token }}' }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts && npm run build && mkdir -p out
+      - run: node scripts/diag-windows.mjs dist out d3d11-warp 2>&1 | tee out/windows.txt | cut -c1-600
+      - run: node -e 'const t = require("fs").readFileSync("out/windows.txt", "utf8").slice(0, 30000); console.log("::notice title=windows::" + t.replace(/%/g, "%25").replace(/\r?\n/g, "%0A"))'
+      - run: cd out && 7z a ../diag-windows.zip ./* >/dev/null && cd .. && gh release upload v0.1.0 diag-windows.zip --clobber
+
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts && npm run build && mkdir -p out
+      - run: |
+          set +e
+          CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/diag-windows.mjs dist out metal 2>&1 | tee out/chrome.txt | cut -c1-600
+          node scripts/diag-apple.mjs dist out safari 2>&1 | cut -c1-600
+          node scripts/diag-apple.mjs dist out iphone 2>&1 | cut -c1-600
+          for n in chrome safari iphone; do node -e 'const n = process.argv[1], t = require("fs").readFileSync(`out/${n}.txt`, "utf8").slice(0, 30000); console.log(`::notice title=${n}::` + t.replace(/%/g, "%25").replace(/\r?\n/g, "%0A"))' $n; done
+          cd out && zip -qr ../diag-apple.zip . && cd .. && gh release upload v0.1.0 diag-apple.zip --clobber
