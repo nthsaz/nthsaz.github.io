@@ -43,7 +43,9 @@ if (phase === 'first') {
   for (const n of ['light', 'heavy', 'dodge', 'block', 'parry', 'heal', 'twoHand', 'swapWeapon']) { const p = await box('.tb-' + n); await run('acts.clear()'); if (p) await tap(...p); await wait(2600); say('button ' + n, { at: p, did: await run('[...acts]') }); }
   const y0 = await run('__game.app.camera.rig.yaw'); await drag(w * .6, h * .4, w * .75, h * .4, 900); say('camera turned', String(+(await run('__game.app.camera.rig.yaw') - y0).toFixed(2)));
   await key('KEYCODE_BACK'); await wait(3000); say('back key', await state()); await picture('4-pausa'); await key('KEYCODE_BACK'); await wait(2000); say('back again', await state());
-  if (!local) { await key('KEYCODE_HOME'); await wait(4000); adb('shell', 'am', 'start', '-n', 'io.github.nthsaz.ultimodobre/.MainActivity'); await wait(6000); say('after leaving and coming back', await state()); await picture('5-voltou'); }
+  const away = () => run(`(() => { const a = __game.app; return { hidden: document.hidden, menu: a.menus.open, tick: a.game.state.tick, sound: a.audio.ctx?.state ?? 'none' }; })()`);
+  await run(`window.turns = []; document.addEventListener('visibilitychange', () => turns.push(document.visibilityState)); 1`); say('before leaving', await away());
+  if (!local) { await key('KEYCODE_HOME'); await wait(4000); say('4 s away', await away()); await wait(14000); say('18 s away', await away()); adb('shell', 'am', 'start', '-n', 'io.github.nthsaz.ultimodobre/.MainActivity'); await wait(9000); say('back in the game', { ...await away(), turns: await run('turns') }); await picture('5-voltou'); }
   say('saved', await run(`Object.keys(localStorage).map(k => k + ' ' + localStorage[k].length)`));
 }
 ws.onclose = null; ws.close(); process.exit(0);

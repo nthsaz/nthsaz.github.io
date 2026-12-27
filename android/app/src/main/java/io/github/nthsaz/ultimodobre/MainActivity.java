@@ -36,6 +36,24 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    /** Something came over the game (a call, the list of apps, another app) or went away. The page itself learns it late, or never. */
+    private void tellActive(boolean on) {
+        WebView page = getBridge() == null ? null : getBridge().getWebView();
+        if (page != null) page.evaluateJavascript("window.systemActive && window.systemActive(" + on + ")", null);
+    }
+
+    @Override
+    public void onPause() {
+        tellActive(false);
+        super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        tellActive(true);
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);

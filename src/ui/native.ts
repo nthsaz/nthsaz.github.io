@@ -5,6 +5,8 @@ declare global {
     desktop?: Desktop;
     /** Called by the Android app when its back button is pressed. False: nothing to go back from, the app may leave the screen. */
     systemBack?(): boolean;
+    /** Called by the Android app when it leaves the front of the screen and when it returns. */
+    systemActive?(on: boolean): void;
   }
 }
 

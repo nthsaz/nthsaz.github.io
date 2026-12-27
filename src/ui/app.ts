@@ -391,7 +391,8 @@ export class App implements Ctx {
 
   // ---- page ----
   toast(t: string, seconds = 5) { this.toastText.set(t); this.toastOn.set(true); this.toastT = seconds; }
-  private visible(on: boolean) {
+  /** The game left the front of the screen, or came back: a hidden tab, or another app over ours. */
+  visible(on: boolean) {
     if (!on) { this.open('pause'); this.save(false); } else { this.last = performance.now(); if (this.scene === 'play') this.stay(true); }
     this.audio.pause(!on);
   }
@@ -415,6 +416,7 @@ export function startApp(parts: Parts) {
   const app = new App(parts);
   (window as any).__game = { get game() { return app.game; }, get renderer() { return app.renderer; }, input: app.input, app };
   window.systemBack = () => app.systemBack();
+  window.systemActive = on => app.visible(on);
   offline();
   // Two frames, so the loading line is on screen before the heavy work starts.
   requestAnimationFrame(() => requestAnimationFrame(() => app.start()));
