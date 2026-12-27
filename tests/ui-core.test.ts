@@ -5,7 +5,7 @@ import { createGame } from '../src/sim';
 import { pointsToEcho } from '../src/ui/hud';
 import { FixedLoop } from '../src/ui/loop';
 import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
-import { readSettings } from '../src/ui/settings';
+import { firstQuality, readSettings } from '../src/ui/settings';
 
 describe('laço de 60 Hz', () => {
   test('mesmo tempo, mesmos passos, seja qual for a tela', () => {
@@ -55,6 +55,10 @@ describe('qualidade', () => {
     expect(readSettings(null).autoQuality).toBe(true);
     expect(readSettings({ autoQuality: false, quality: 'alta' })).toMatchObject({ autoQuality: false, quality: 'alta' });
     expect(readSettings({ autoQuality: 'sim', quality: 'ultra' })).toMatchObject({ autoQuality: true, quality: 'alta' });
+  });
+  test('celulares e máquinas modestas começam com a imagem mais leve', () => {
+    expect(firstQuality(false)).toBe('alta'); expect(firstQuality(false, 8)).toBe('alta'); expect(firstQuality(false, 4)).toBe('media');
+    expect(firstQuality(true)).toBe('media'); expect(firstQuality(true, 8)).toBe('media'); expect(firstQuality(true, 4)).toBe('baixa'); expect(firstQuality(true, 2)).toBe('baixa');
   });
 });
 

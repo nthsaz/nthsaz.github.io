@@ -4,7 +4,7 @@ name: Aplicativos
 on:
   workflow_dispatch:
   push:
-    paths: [package.json, 'desktop/**', 'android/**', capacitor.config.json, .github/workflows/apps.yml]
+    paths: [package.json, 'desktop/**', 'android/**', 'scripts/smoke-*', capacitor.config.json, .github/workflows/apps.yml]
 permissions:
   contents: read
 concurrency:

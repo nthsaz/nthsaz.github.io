@@ -29,7 +29,7 @@ import { openStore } from './storage';
 
 export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
 
-const SAVE = 'jornada', AUTOSAVE = 20;
+const SAVE = 'jornada', AUTOSAVE = 20, /** ms the graphics card may take to get ready before the game goes on anyway */ PATIENCE = 90000;
 const hasWebGL = () => {
   try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; }
 };
@@ -47,7 +47,7 @@ export class App implements Ctx {
   /** The bell, the fall and the ending: menus under which the world keeps moving. */
   private overlay: Screen | null = null;
   private timers: { t: number; fn(): void }[] = [];
-  private last = 0; private clock = 0; /** the first title screen was reached */ private up = false; private looping = false; private w = 1; private h = 1; private portrait = false; private dirty = 3;
+  private last = 0; private clock = 0; /** the first title screen was reached */ private up = false; /** the graphics card is ready: until then nothing is drawn and the world waits */ private lit = false; private looping = false; private w = 1; private h = 1; private portrait = false; private dirty = 3;
   private saveT = 0; private told = new Set<string>(); private fatalEl: HTMLElement | null = null; private quality = ''; private grabT = 0;
   private toastEl = h('div', 'toast', { role: 'status' }); private toastT = 0; private toastText = text(this.toastEl); private toastOn = toggle(this.toastEl, 'on');
   private grabOn: Cell<boolean>; private playing = toggle(this.root, 'playing');
@@ -92,8 +92,7 @@ export class App implements Ctx {
     const found = this.load();
     this.game = found.game;
     if (!this.looping) { this.looping = true; this.last = performance.now(); requestAnimationFrame(this.frame); }
-    if (!this.buildRenderer()) return;
-    this.toTitle(found); this.up = true;
+    if (this.buildRenderer()) this.kindle(() => { this.toTitle(found); this.up = true; });
   }
 
   // ---- the picture ----
@@ -121,6 +120,20 @@ export class App implements Ctx {
     this.resize();
     return true;
   }
+  /** Lets the graphics card prepare without freezing the page, draws the first picture and only then goes on. */
+  private kindle(then?: () => void) {
+    const r = this.renderer as Renderer & { prepare?(tell?: (done: number, total: number) => void): Promise<void> };
+    this.lit = false;
+    let wait = 0;
+    const late = new Promise<void>(go => { wait = window.setTimeout(go, PATIENCE); });
+    void Promise.race([r.prepare?.(this.up ? undefined : this.bootStep), late]).catch(e => console.error(e)).then(() => {
+      clearTimeout(wait);
+      if (r !== this.renderer || this.fatalEl) return; // lost or replaced meanwhile
+      this.lit = true; this.dirty = 3; this.last = performance.now();
+      if (then) { r.render(this.game.state, this.camera.rig, 1, 0); then(); }
+    });
+  }
+  private bootStep = (done: number, total: number) => { document.getElementById('boot')?.style.setProperty('--done', String(total ? done / total : 0)); };
   /** The system took the graphics card away (sleep, too many tabs, driver reset). The rules are safe, only the picture is gone. */
   private lost() {
     this.save(false);
@@ -131,7 +144,7 @@ export class App implements Ctx {
     this.fatalEl?.remove();
     const go = h('button', 'btn', { type: 'button', click: () => {
       el.remove(); this.fatalEl = null; this.menus.host.inert = false;
-      if (!this.up) this.start(); else if (this.buildRenderer()) { this.input.setMode(this.menus.open ? 'menu' : 'play'); this.menus.refocus(); }
+      if (!this.up) this.start(); else if (this.buildRenderer()) { this.kindle(); this.input.setMode(this.menus.open ? 'menu' : 'play'); this.menus.refocus(); }
     } }, action);
     const el = this.fatalEl = h('section', 'fatal', { role: 'alertdialog', 'aria-label': title }, h('div', 'fatal-box', null, logo(), h('h2', '', null, title), ...lines.map(l => h('p', '', null, l)), detail && h('pre', '', null, detail), go));
     document.getElementById('ui')!.append(el); this.menus.host.inert = true; this.input.setMode('menu');
@@ -160,7 +173,7 @@ export class App implements Ctx {
     this.audio.setVolume(v.volume);
     if (this.renderer) {
       const other = v.quality !== this.quality;
-      if (other) { this.quality = v.quality; this.renderer.setQuality(v.quality); }
+      if (other) { this.quality = v.quality; this.renderer.setQuality(v.quality); this.kindle(); }
       if (other || !v.autoQuality) { this.pace.reset(); this.renderer.setScale(1); }
       this.renderer.setReducedMotion(v.reducedMotion); this.dirty = 3;
     }
@@ -246,7 +259,8 @@ export class App implements Ctx {
       controls: () => this.menus.push(controlsScreen(this)), options: () => this.options(), credits: () => this.menus.push(creditsScreen(this)),
       fullscreen: fs && (() => fs.set(!fs.get())), download: this.onSite ? () => this.menus.push(downloadScreen(this)) : null, leave: this.leave,
     }));
-    document.getElementById('boot')?.remove();
+    const boot = document.getElementById('boot'); // the picture comes out of the dark
+    if (boot) { boot.id = ''; boot.classList.add('gone'); setTimeout(() => boot.remove(), 900); }
   }
   private play(game: Game) {
     this.game = game; this.scene = 'play'; this.playing.set(true);
@@ -327,14 +341,14 @@ export class App implements Ctx {
   }
 
   // ---- clock ----
-  private get running() { return this.scene === 'play' && !this.fatalEl && !document.hidden && (!this.menus.open || this.overlay !== null); }
+  private get running() { return this.scene === 'play' && this.lit && !this.fatalEl && !document.hidden && (!this.menus.open || this.overlay !== null); }
   private frame = (now: number) => {
     requestAnimationFrame(this.frame);
     const real = (now - this.last) / 1000, dt = Math.min(.25, Math.max(0, real)), from = performance.now();
     this.last = now; this.clock += dt;
     if (document.hidden) return;
     this.input.update(dt);
-    if (this.fatalEl || !this.renderer) return;
+    if (this.fatalEl || !this.renderer || !this.up) return;
     const running = this.running, set = this.settings.value, { camera, input, loop } = this;
     if (running) {
       const n = loop.advance(dt);
@@ -346,9 +360,9 @@ export class App implements Ctx {
     const st = this.game.state, alpha = loop.alpha, yaw = camera.rig.yaw;
     if (running) camera.update(st, input, set, alpha, dt, this.portrait);
     // Under a full page nothing moves, so nothing is drawn again.
-    const title = this.scene === 'title', steady = running || title;
+    const title = this.scene === 'title', steady = this.lit && (running || title);
     if (steady && set.autoQuality && this.pace.frame(real, this.spent)) this.renderer.setScale(this.pace.scale);
-    if (steady || this.dirty > 0) { this.dirty--; this.renderer.render(st, camera.rig, alpha, dt); }
+    if (steady || (this.lit && this.dirty > 0)) { this.dirty--; this.renderer.render(st, camera.rig, alpha, dt); }
     if (running) {
       const free = !this.menus.open, thumbs = input.device === 'touch';
       this.hud.update(st, this.project, alpha, dt, this.w, this.h, yaw, thumbs);

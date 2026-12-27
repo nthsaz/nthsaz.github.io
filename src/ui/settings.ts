@@ -1,6 +1,7 @@
 import type { Quality } from '../render/api';
 import { DEFAULT_KEYS, DEFAULT_PAD, type KeyMap, type PadMap } from './input/actions';
 import { copyKeys, copyPad, readKeys, readPad } from './input/bindings';
+import { inPhoneApp } from './native';
 import type { Store } from './storage';
 
 export type Bus = 'geral' | 'musica' | 'efeitos' | 'ambiente';
@@ -19,10 +20,13 @@ export interface Settings {
 }
 
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** Where the picture starts, before anything was measured. Little memory (`gb`, unknown in some browsers) goes with a modest graphics chip. */
+export const firstQuality = (phone: boolean, gb = 8): Quality => phone ? gb <= 4 ? 'baixa' : 'media' : gb <= 4 ? 'media' : 'alta';
+const guess = () => firstQuality(coarse() || (typeof location === 'object' && inPhoneApp(location)), typeof navigator === 'object' ? (navigator as { deviceMemory?: number }).deviceMemory : undefined);
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const defaults = (): Settings => ({
-  quality: coarse() ? 'media' : 'alta', autoQuality: true,
+  quality: guess(), autoQuality: true,
   volume: { geral: .8, musica: .7, efeitos: .9, ambiente: .7 },
   mouseSens: 1, padSens: 1, touchSens: 1, invertY: false, deadLeft: .14, deadRight: .12,
   autoCamera: true, camDistance: 5, vibration: true, reducedMotion: calm(), textScale: 1, touchScale: 1, hints: true, padGlyphs: 'auto',

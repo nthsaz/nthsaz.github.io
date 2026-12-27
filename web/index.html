@@ -12,23 +12,38 @@
   <meta name="apple-mobile-web-app-title" content="Último Dobre">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="format-detection" content="telephone=no">
+  <link rel="canonical" href="https://nthsaz.github.io/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://nthsaz.github.io/">
+  <meta property="og:title" content="O Último Dobre">
+  <meta property="og:description" content="O sino da cidade afogada parou. Desde então, ninguém termina de morrer. Jogo de ação em 3D, de graça, direto no navegador.">
+  <meta property="og:image" content="https://nthsaz.github.io/capa.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Um andarilho de capuz diante do sino do adro, à noite, com um arco de pedra em ruínas ao fundo.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <style>
     html { background: #0b1113; color: #eef2ec }
-    #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.1rem; font: italic 1.1rem Georgia, serif }
-    #boot i { width: 12px; height: 12px; border-radius: 50%; background: #ffc46b; animation: boot 1.6s ease-in-out infinite alternate }
+    .boot { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 1.1rem; background: #0b1113; font: italic 1.1rem Georgia, serif }
+    .boot i { width: 12px; height: 12px; border-radius: 50%; background: #ffc46b; animation: boot 1.6s ease-in-out infinite alternate }
+    .boot b { width: 11rem; height: 2px; background: linear-gradient(#ffc46b, #ffc46b) left / calc(var(--done, 0) * 100%) no-repeat #ffffff1f }
+    .boot small { opacity: 0; font-size: .9rem; color: #a9b8b3; animation: late .8s 7s forwards }
+    .boot.gone { opacity: 0; pointer-events: none; transition: opacity .8s }
     @keyframes boot { from { transform: translateX(-26px) } to { transform: translateX(26px) } }
-    @media (prefers-reduced-motion: reduce) { #boot i { animation: none } }
+    @keyframes late { to { opacity: 1 } }
+    @media (prefers-reduced-motion: reduce) { .boot i { animation: none } }
     noscript { position: fixed; inset: auto 1rem 12%; text-align: center; font: 1rem/1.5 sans-serif }
   </style>
 </head>
 <body>
   <div id="surface"></div>
   <div id="ui"></div>
-  <div id="boot" role="status"><i></i><span>Erguendo a cidade afogada…</span></div>
+  <div id="boot" class="boot" role="status"><i></i><span>Erguendo a cidade afogada…</span><b></b><small>Na primeira vez demora um pouco mais.</small></div>
   <noscript>O Último Dobre precisa de JavaScript para funcionar. Ligue o JavaScript neste navegador e recarregue a página.</noscript>
   <script type="module" src="/src/main.ts"></script>
 </body>
