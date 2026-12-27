@@ -2,8 +2,6 @@
 name: Diagnostico
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/diagnostico.yml, 'scripts/diag-*']
 permissions:
   contents: write
 jobs:
