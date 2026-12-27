@@ -22,3 +22,4 @@ As demais ferramentas em `package.json` só constroem e testam o jogo e não sã
 
 - Pesquise o nome **O Último Dobre** na base de marcas do [INPI](https://www.gov.br/inpi). Uma busca simples na web em 27/12/2026 não achou jogo, livro, filme ou marca com esse nome, mas ela não substitui a pesquisa oficial.
 - Troque a chave de teste do Android (`android/app/teste.keystore`), que é pública, por uma chave particular sua.
+- O jogo foi feito com ajuda de IA. No Brasil ainda se discute até onde a lei protege como obra autoral o que é feito assim. Registrar a marca e consultar um advogado dá mais segurança contra cópias.
