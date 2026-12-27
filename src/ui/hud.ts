@@ -25,6 +25,8 @@ class Bar {
   jump(v: number) { this.root.classList.add('cut'); this.cell.reset(); this.set(v); void this.root.offsetWidth; this.root.classList.remove('cut'); }
 }
 
+/** Where a mark is clear of the touch buttons: with its middle above `top`, or further in than `left` and `right` pixels from the sides. */
+export interface Thumbs { top: number; left: number; right: number }
 /** A bar over an enemy's head. Recycled between actors. */
 class FoeBar {
   id = -1; private bar = new Bar('foe-bar'); private dmg = h('span', 'foe-dmg'); readonly root = h('div', 'foe', null, this.bar.root, this.dmg);
@@ -169,7 +171,7 @@ export class Hud {
     replay(e, 'on');
   }
 
-  update(s: GameState, project: Project, alpha: number, dt: number, w: number, hgt: number, camYaw: number, promptAsButton: boolean) {
+  update(s: GameState, project: Project, alpha: number, dt: number, w: number, hgt: number, camYaw: number, thumbs: Thumbs | null) {
     const p = s.player, g = s.progress;
     this.hp.set(p.hp / p.maxHp); this.st.set(s.stamina / s.maxStamina);
     this.size.set(`${Math.round(p.maxHp)}|${Math.round(s.maxStamina)}`);
@@ -184,7 +186,7 @@ export class Hud {
 
     // prompt
     this.promptText = s.prompt && s.mode === 'playing' ? s.prompt.text : null;
-    this.prompt.set(this.promptText === null || promptAsButton ? '' : `${s.prompt!.kind === 'riposte' ? 'light' : 'interact'}|${this.promptText}`);
+    this.prompt.set(this.promptText === null || thumbs ? '' : `${s.prompt!.kind === 'riposte' ? 'light' : 'interact'}|${this.promptText}`);
 
     // boss
     const b = s.boss, foe = b && s.actors.find(a => a.id === b.id);
@@ -211,12 +213,12 @@ export class Hud {
     const lp = target && project(target.px + (target.x - target.px) * alpha, target.py + (target.y - target.py) * alpha + target.height * .58, target.pz + (target.z - target.pz) * alpha);
     this.lockOn.set(!!lp);
     if (lp) { const x = Math.round(lp.x), y = Math.round(lp.y); if (x !== this.lx || y !== this.ly) { this.lx = x; this.ly = y; this.lockEl.style.transform = `translate(${x}px,${y}px)`; } }
-    this.placeEcho(s, project, w, hgt, camYaw);
+    this.placeEcho(s, project, w, hgt, camYaw, thumbs);
     this.announce(dt, hgt <= 560 || hgt > w);
   }
 
   /** The way back to the echo: on the spot when in view, on the edge of the screen otherwise. */
-  private placeEcho(s: GameState, project: Project, w: number, hgt: number, camYaw: number) {
+  private placeEcho(s: GameState, project: Project, w: number, hgt: number, camYaw: number, thumbs: Thumbs | null) {
     const m = s.echoMark, on = pointsToEcho(s);
     this.echoOn.set(on);
     if (!on || !m) return;
@@ -225,6 +227,9 @@ export class Hud {
     const p = project(m.x, m.y + 1.5, m.z), side = -wrapAngle(Math.atan2(-dx, -dz) - camYaw), pad = 44;
     let x: number, y: number;
     if (p && Math.abs(side) < 1.2 && p.x > pad && p.x < w - pad) { x = p.x; y = Math.max(hgt * .2, Math.min(hgt * .72, p.y)); } else { x = side < 0 ? pad : w - pad; y = hgt * .42; }
+    if (thumbs && y > thumbs.top && (x < thumbs.left || x > w - thumbs.right)) { // over the thumbs when there is room there, beside them otherwise
+      if (thumbs.top > 90) y = thumbs.top; else x = x < w / 2 ? thumbs.left : w - thumbs.right;
+    }
     x = Math.round(x); y = Math.round(y);
     if (x !== this.ex || y !== this.ey) { this.ex = x; this.ey = y; this.echoEl.style.transform = `translate(${x}px,${y}px)`; }
   }

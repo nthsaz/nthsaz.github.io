@@ -20,7 +20,7 @@ const metres = (n: number) => `${n.toLocaleString('pt-BR', { minimumFractionDigi
 
 export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Required<LiveScreen> {
   const page = new Page('Equipamento', 'equip', ctx.glyphs, ['{ok} equipar', '{back} voltar'], () => { ctx.sound('back'); ctx.menus.pop(); });
-  const slotsEl = h('div', 'slots-col', { role: 'group', 'aria-label': 'Espaços' }), listEl = h('div', 'list-col', { role: 'group' }), detail = h('div', 'detail-col');
+  const slotsEl = h('div', 'slots-col', { role: 'group', 'aria-label': 'Espaços', 'data-rest': '' }), listEl = h('div', 'list-col', { role: 'group' }), detail = h('div', 'detail-col');
   const canvas = h('canvas', 'preview', { width: 360, height: 360, 'aria-hidden': 'true' }), big = h('div', 'preview big-ico');
   const totals = h('div', 'totals');
   let slot: SlotId = 'w0', shown: Any | null = null;
@@ -79,6 +79,7 @@ export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Require
     }));
     for (const b of slotsEl.querySelectorAll<HTMLElement>('.slot')) b.classList.toggle('open', b.dataset.slot === s);
   }
+  const openSlot = () => slotsEl.querySelector<HTMLElement>(`[data-slot="${slot}"]`), inUse = () => listEl.querySelector<HTMLElement>('.it.on') ?? listEl.querySelector<HTMLElement>('.it');
   function pick(s: SlotId, id: Any | null) {
     const c = command(s, id);
     if (id === equipped(s) || !c || !ctx.command(c)) { slotsEl.querySelector<HTMLElement>(`[data-slot="${s}"]`)?.focus({ preventScroll: true }); return; }
@@ -86,7 +87,7 @@ export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Require
   }
   function draw() {
     slotsEl.replaceChildren(...SLOTS.map(([s, name]) => {
-      const id = equipped(s), b = button(id ? label(s, id) : 'Vazio', () => { list(s); (listEl.querySelector<HTMLElement>('.it.on') ?? listEl.querySelector<HTMLElement>('.it'))?.focus({ preventScroll: true }); }, `slot${id ? '' : ' empty'}`);
+      const id = equipped(s), b = button(id ? label(s, id) : 'Vazio', () => { list(s); inUse()?.focus({ preventScroll: true }); }, `slot${id ? '' : ' empty'}`);
       b.dataset.slot = s; b.prepend(id ? icon(id as IconName) : h('span', 'ico')); b.querySelector('.mi-label')!.prepend(h('small', '', null, name));
       b.addEventListener('focus', () => { list(s); show(s, id); });
       return b;
@@ -101,7 +102,8 @@ export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Require
   let next = 0;
   return {
     root: page.root, closeOn: 'equipment', onClose, first: () => slotsEl.querySelector<HTMLElement>('.slot'),
-    back: () => { if (listEl.contains(document.activeElement)) slotsEl.querySelector<HTMLElement>(`[data-slot="${slot}"]`)?.focus({ preventScroll: true }); else ctx.menus.pop(); },
+    back: () => { if (listEl.contains(document.activeElement)) openSlot()?.focus({ preventScroll: true }); else ctx.menus.pop(); },
+    aside: (from, dir) => dir === 'left' && listEl.contains(from) ? openSlot() : dir === 'right' && slotsEl.contains(from) ? inUse() : null,
     refreshGlyphs: () => page.refreshGlyphs(),
     frame(time) {
       if (canvas.hidden || !shown || time < next) return;

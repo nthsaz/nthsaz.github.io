@@ -15,6 +15,8 @@ export const TOUCH_ICONS: Partial<Record<Action, IconName>> = {
 const KEY_NAMES: Record<string, string> = {
   Space: 'Espaço', Tab: 'Tab', Enter: 'Enter', Escape: 'Esc', Backspace: 'Apagar', Delete: 'Del', Insert: 'Ins', Home: 'Home', End: 'End',
   PageUp: 'PgUp', PageDown: 'PgDn', CapsLock: 'Caps', ShiftLeft: 'Shift', ShiftRight: 'Shift dir.',
+  ControlLeft: 'Ctrl', ControlRight: 'Ctrl dir.', AltLeft: 'Alt', AltRight: 'Alt Gr', MetaLeft: 'A tecla do sistema', MetaRight: 'A tecla do sistema', ContextMenu: 'A tecla de menu',
+  NumLock: 'Num Lock', ScrollLock: 'Scroll Lock', PrintScreen: 'Print Screen', Pause: 'Pause',
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/',
   Backslash: '\\', IntlBackslash: '\\', IntlRo: '/', Semicolon: ';', Quote: '\'', Backquote: '`', BracketLeft: '[', BracketRight: ']',
   NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num ,', NumpadEnter: 'Num Enter',
@@ -23,15 +25,19 @@ const KEY_NAMES: Record<string, string> = {
 /** What each physical key prints on this keyboard: learned from the browser or from the keys pressed so far. */
 const printed = new Map<string, string>();
 export function learnKey(e: KeyboardEvent) {
-  if (e.key.length === 1 && e.key !== ' ' && !e.shiftKey && !e.altKey && !printed.has(e.code)) printed.set(e.code, e.key.toUpperCase());
+  if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || printed.has(e.code) || /^(Numpad|Space)/.test(e.code)) return;
+  if (e.key.length === 1) printed.set(e.code, e.key.toUpperCase()); else if (e.key === 'Dead' && DEAD[e.code]) printed.set(e.code, DEAD[e.code]);
 }
+/** Accents wait for a letter and don't say what they print. These are the Brazilian and the Portuguese keyboards, and the American one with accents. */
+const brazilian = () => printed.get('Semicolon') === 'Ç' || printed.get('BracketLeft') === '´' || (printed.get('Semicolon') !== ';' && navigator.language === 'pt-BR');
+const DEAD: Record<string, string> = { BracketLeft: '´', BracketRight: '´', Backslash: '~', Backquote: '`', get Quote() { return brazilian() ? '~' : '\''; } };
 export function learnLayout() {
   try { (navigator as any).keyboard?.getLayoutMap?.().then((m: Map<string, string>) => m.forEach((v, k) => { if (v.length === 1) printed.set(k, v.toUpperCase()); }), () => {}); } catch { /* not allowed in this frame */ }
 }
 export function keyName(binding: string): string {
   if (!binding) return 'sem tecla';
   if (binding.startsWith(SHIFT)) return `Shift + ${keyName(binding.slice(SHIFT.length)).toLowerCase().replace(/^(.)$/, c => c.toUpperCase())}`;
-  return KEY_NAMES[binding] ?? printed.get(binding) ?? binding.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
+  return printed.get(binding) ?? KEY_NAMES[binding] ?? binding.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
 }
 
 // ---- gamepad names ----

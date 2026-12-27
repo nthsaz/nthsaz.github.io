@@ -5,7 +5,7 @@ import { EdgeLatch, Flick, radialDeadzone, TapHold, triggerDown, type Vec2 } fro
 import { isReserved, KeyLookup, SHIFT } from './bindings';
 
 export type Device = 'keys' | 'pad' | 'touch';
-export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'prev' | 'next' | 'close';
+export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'prev' | 'next' | 'close' | 'start';
 export interface InputHooks {
   /** Menu buttons pressed while playing. Losing the mouse (Esc under pointer lock) also arrives as 'pause'. */
   onAction(a: 'equipment' | 'pause'): void;
@@ -28,7 +28,7 @@ const IDX = Object.fromEntries(ACTIONS.map((a, i) => [a, i])) as Record<Action, 
 const LEVEL = new Set<Action>(['up', 'down', 'left', 'right', 'camUp', 'camDown', 'camLeft', 'camRight', 'block']);
 /** Browser shortcuts that would break the game even when nothing is bound to them. */
 const SWALLOW = /^(Tab|Space|Arrow\w+|Slash|Quote|Backspace|PageUp|PageDown|Home|End|F1|F3)$/;
-const PAD_NAV: Partial<Record<number, Nav>> = { 0: 'ok', 1: 'back', 4: 'prev', 5: 'next', 8: 'close', 9: 'close', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD_NAV: Partial<Record<number, Nav>> = { 0: 'ok', 1: 'back', 4: 'prev', 5: 'next', 8: 'close', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 
 const MOUSE_RAD = .0023, DRAG_RAD = .0048, KEY_RATE = 2.3, PAD_YAW = 3.4, PAD_PITCH = 2.1;
 

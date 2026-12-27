@@ -59,6 +59,8 @@ export class App implements Ctx {
   private saveT = 0; private told = new Set<string>(); private fatalEl: HTMLElement | null = null; private quality = ''; private grabT = 0;
   private toastEl = h('div', 'toast', { role: 'status' }); private toastT = 0; private toastText = text(this.toastEl); private toastOn = toggle(this.toastEl, 'on');
   private grabOn: Cell<boolean>; private playing = toggle(this.root, 'playing');
+  /** What the stick and the buttons cover on a screen lying down: see `Thumbs`. */
+  private thumbs = { top: 0, left: 0, right: 0 };
   private rotateOn: Cell<boolean>; private rotateT = 0; private upright = false;
   private project = (x: number, y: number, z: number) => this.renderer?.project(x, y, z) ?? null;
   private wake: { release(): Promise<void> } | null = null;
@@ -70,12 +72,12 @@ export class App implements Ctx {
     this.glyphs = new Glyphs(s);
     this.glyphs.device = touchFirst ? 'touch' : 'keys';
     this.root.dataset.device = this.glyphs.device;
+    window.addEventListener('keydown', learnKey, true); learnLayout(); // before the controls, which may be waiting for this very key
     this.input = new Input(this.surface, s, {
       onAction: a => this.open(a), onDevice: d => this.device(d),
       onNav: (n, repeat) => { if (!this.fatalEl) this.menus.nav(n, repeat); else if (n === 'ok') this.fatalEl.querySelector('button')!.click(); }, onScroll: dy => this.menus.scroll(dy),
-      onMenuKey: e => { learnKey(e); if (!this.fatalEl) this.menus.key(e, this.actionOf(e)); }, onGesture: () => this.gesture(),
+      onMenuKey: e => { if (!this.fatalEl) this.menus.key(e, this.actionOf(e)); }, onGesture: () => this.gesture(),
     }, touchFirst);
-    learnLayout();
 
     this.hud = new Hud(ui, this.glyphs, () => s.reducedMotion);
     this.touch = new TouchControls(ui, this.input, s);
@@ -90,7 +92,7 @@ export class App implements Ctx {
 
     document.addEventListener('visibilitychange', () => this.visible(!document.hidden));
     window.addEventListener('pagehide', () => this.save(false));
-    window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && this.input.device === 'keys') this.open('pause'); }, 400));
+    window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus() && this.input.device !== 'touch') this.open('pause'); }, 400));
     new ResizeObserver(() => this.resize()).observe(this.surface);
     this.settings.on(v => this.apply(v));
   }
@@ -173,6 +175,8 @@ export class App implements Ctx {
     const inset = parseFloat(getComputedStyle(this.root).getPropertyValue('--sb')) || 0;
     const k = Math.max(.7, Math.min(this.settings.value.touchScale, (this.w - 4) / 388, (this.h - inset - 6) / 294));
     this.root.style.setProperty('--tk', k.toFixed(3)); this.touch.scale = k;
+    const room = 28 * this.settings.value.textScale;
+    this.thumbs = { top: this.portrait ? this.h : this.h - inset - 232 * k - room, left: 172 * k + 44, right: 238 * k + 44 };
   }
 
   // ---- settings and devices ----
@@ -209,7 +213,10 @@ export class App implements Ctx {
     get: () => !!document.fullscreenElement,
     set: (on: boolean) => {
       if (!on) { document.exitFullscreen().catch(() => {}); return; }
-      this.root.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}); // turning the screen is only allowed on phones
+      this.root.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+        (navigator as any).keyboard?.lock?.(['Escape'])?.catch(() => {}); // Esc pauses and stays in full screen; holding it still leaves
+        return (screen.orientation as any)?.lock?.('landscape'); // only allowed on phones
+      }).catch(() => {});
     },
   } : null;
 
@@ -376,7 +383,7 @@ export class App implements Ctx {
     if (steady || (this.lit && this.dirty > 0)) { this.dirty--; this.renderer.render(st, camera.rig, alpha, dt); }
     if (running) {
       const free = !this.menus.open, thumbs = input.device === 'touch';
-      this.hud.update(st, this.project, alpha, dt, this.w, this.h, yaw, thumbs);
+      this.hud.update(st, this.project, alpha, dt, this.w, this.h, yaw, thumbs ? this.thumbs : null);
       const e = st.progress.equip;
       if (thumbs) { this.touch.setPrompt(this.hud.promptText); this.touch.setState(st.progress.flasks, loadoutIcon(e.right[e.rightIdx]), st.lockId !== null, st.player.twoHand); }
       this.hints.update(st, input, yaw, dt, free && st.mode === 'playing', this.hud.busy || (thumbs && this.hud.showsItem));

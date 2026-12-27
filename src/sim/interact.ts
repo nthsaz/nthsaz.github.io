@@ -37,12 +37,12 @@ function findUse(sim: Sim): Use | null {
   const lever = LEVERS.find(l => !p.levers.includes(l.id) && dist(a, l) < REACH.lever);
   if (lever) return { kind: 'lever', text: 'Puxar a alavanca', run: () => { p.levers.push(lever.id); refreshGates(sim); emit(sim, { type: 'leverPulled' }); } };
   const bell = BELLS.find(b => dist(a, b) < REACH.bell);
-  if (bell && !p.bells.includes(bell.id)) return { kind: 'bell', text: `Acender o ${bell.name}`, run: () => { p.bells.push(bell.id); p.lastBell = bell.id; emit(sim, { type: 'bellLit', name: bell.name }); } };
+  if (bell && !p.bells.includes(bell.id)) return { kind: 'bell', text: `Tocar o ${bell.name}`, run: () => { p.bells.push(bell.id); p.lastBell = bell.id; emit(sim, { type: 'bellLit', name: bell.name }); } };
   if (bell) return { kind: 'bell', text: `Descansar no ${bell.name}`, run: () => rest(sim, bell) };
   const gate = GATES.find(g => st.closedGates.includes(g.id) && a.x > g.x0 && a.x < g.x1 && Math.abs(a.z - g.z) < REACH.gate);
   if (!gate || (gate.kind === 'bossDoor' && st.boss)) return null;
   if (gate.kind === 'fog') return a.z > gate.z && !st.boss ? { kind: 'gate', text: 'Atravessar a névoa', run: () => enterFog(sim, gate) } : null;
-  const text = gate.kind === 'lever' ? 'Trancada. Há uma alavanca em algum lugar' : 'Não abre deste lado';
+  const text = gate.kind === 'lever' ? 'Trancada. Procure a alavanca' : 'O ferrolho fica do outro lado';
   return { kind: 'gate', text, run: () => emit(sim, { type: 'uiDenied', x: a.x, y: a.y, z: a.z }) };
 }
 function take(sim: Sim, id: string): void {

@@ -8,11 +8,11 @@ import { button } from './widgets';
 export function deathScreen(ctx: Ctx, first: boolean, rise: () => void): Screen {
   const m = ctx.game.state.echoMark, souls = m?.souls ?? 0;
   return {
-    dialog: true, back: rise,
+    dialog: true, back: rise, startGoes: true,
     root: h('section', 'screen end death', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Você caiu' },
       lettering('Ainda não', 'end-title', 26),
       h('p', 'end-line', null, m ? souls ? `Seu eco ficou onde você caiu, com ${num(souls)} ${souls === 1 ? 'alma' : 'almas'}.` : 'Seu eco ficou onde você caiu.' : 'O sino mais próximo chama você de volta.'),
-      first && m && h('p', 'end-help', null, 'Volte até a marca pálida e encoste nela. Seu eco se levanta e repete seus últimos 20 segundos, golpe por golpe, contra quem estiver à sua frente.'),
+      first && m && h('p', 'end-help', null, 'Volte até a marca pálida e desperte seu eco. As almas voltam para você, e ele repete seus últimos 20 segundos, golpe por golpe, contra quem estiver à frente.'),
       button('Levantar', rise, 'btn')),
   };
 }
@@ -20,7 +20,7 @@ export function deathScreen(ctx: Ctx, first: boolean, rise: () => void): Screen 
 export function victoryScreen(ctx: Ctx, stay: () => void, title: () => void): Screen {
   const g = ctx.game.state.progress, fact = (k: string, v: string) => h('div', '', null, h('dt', '', null, k), h('dd', '', null, v));
   return {
-    dialog: true, back: stay,
+    dialog: true, back: stay, startGoes: true,
     root: h('section', 'screen end victory', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'O último dobre soou' },
       lettering('O último dobre soou', 'end-title', 22),
       h('p', 'end-line', null, 'A nota desceu a escadaria, atravessou a nave e chegou ao adro. Um por um, os que esperavam puderam ir.'),

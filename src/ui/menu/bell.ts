@@ -78,10 +78,10 @@ export function bellScreen(ctx: Ctx, onClose: () => void): Screen & { refreshGly
     }));
   });
   const drawTravel = () => keep(travelP, () => {
-    travelP.replaceChildren(h('p', 'lead', null, 'Cada sino desperto ouve os outros. Escolha para onde ir.'), ...BELLS.map(b => {
+    travelP.replaceChildren(h('p', 'lead', null, 'Os sinos que voltaram a soar ouvem uns aos outros. Escolha para onde ir.'), ...BELLS.map(b => {
       const lit = g().bells.includes(b.id), here = g().lastBell === b.id;
       const e = button(lit ? b.name : 'Sino calado', () => {
-        if (!lit) { status.textContent = 'Este sino ainda não foi despertado.'; return; }
+        if (!lit) { status.textContent = 'Este sino ainda não voltou a soar.'; return; }
         if (here) { status.textContent = 'Você já está aqui.'; return; }
         if (ctx.command({ type: 'travel', bell: b.id })) ctx.menus.pop(screen);
       }, 'it', here ? 'Você está aqui' : lit ? '' : 'Ainda não encontrado');

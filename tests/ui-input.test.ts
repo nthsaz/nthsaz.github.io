@@ -262,6 +262,13 @@ describe('opções e armazenamento', () => {
     const s = openStore(() => { throw new Error('SecurityError'); });
     expect(s.persistent).toBe(false); expect(s.get('x')).toBeNull(); expect(s.set('x', '1')).toBe(false); expect(s.get('x')).toBe('1'); s.remove('x'); expect(s.get('x')).toBeNull();
   });
+  test('disco cheio desde a abertura: a jornada guardada antes ainda é encontrada', () => {
+    const disk = new Map([['ultimo-dobre:jornada', 'antiga']]); let full = true;
+    const s = openStore(() => ({ getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new Error('quota'); disk.set(k, v); }, removeItem: (k: string) => { disk.delete(k); } }) as unknown as Storage);
+    expect(s.persistent).toBe(false); expect(s.get('jornada')).toBe('antiga');
+    expect(s.set('jornada', 'nova')).toBe(false); expect(s.get('jornada')).toBe('nova');
+    full = false; expect(s.set('jornada', 'nova')).toBe(true); expect(s.persistent).toBe(true); expect(disk.get('ultimo-dobre:jornada')).toBe('nova');
+  });
   test('disco cheio cai para a memória sem perder o valor novo', () => {
     const disk = new Map<string, string>(); let full = false;
     const s = openStore(() => ({ getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new Error('quota'); disk.set(k, v); }, removeItem: (k: string) => { disk.delete(k); } }) as unknown as Storage);

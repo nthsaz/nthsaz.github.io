@@ -20,11 +20,11 @@
 .tb-swapWeapon { --s: 46; --x: 18; --y: 184; } .tb-twoHand { --s: 46; --x: 150; --y: 134; }
 .tb-equipment, .tb-pause { --s: 46; top: calc(var(--st) + var(--edge)); bottom: auto; background: rgb(11 17 19 / .36); } .tb-pause { --x: 14; } .tb-equipment { --x: 68; }
 .tb-count { position: absolute; right: -2px; bottom: -4px; min-width: 1.35em; padding: 0 .3em; border-radius: 1em; font: 600 calc(14px * var(--tk))/1.4 var(--sans); text-align: center; background: var(--ink); border: 1px solid rgb(238 242 236 / .5); color: var(--moon); }
-.tb-interact { --x: 246; --y: 16; width: auto; min-height: 48px; height: calc(50px * var(--tk)); max-width: 46vw; padding: 0 1.1rem 0 .7rem; display: flex; align-items: center; gap: .5rem; border-radius: 0; background: rgb(11 17 19 / .86); border: solid var(--warm); border-width: 3px 0 1px; }
+.tb-interact { --x: 246; --y: 16; width: auto; min-height: max(48px, 50px * var(--tk)); height: auto; max-width: min(46vw, 100vw - var(--sl) - var(--sr) - 416px * var(--tk)); padding: .3rem 1.1rem .3rem .7rem; display: flex; align-items: center; gap: .5rem; border-radius: 0; background: rgb(11 17 19 / .86); border: solid var(--warm); border-width: 3px 0 1px; }
 .tb-interact::after { border-radius: 0; inset: -8px; } .tb-interact .ico { width: 1.6rem; height: 1.6rem; color: var(--warm); } .tb-label { font: 500 1.08rem/1.2 var(--serif); }
 .tb-interact.down { transform: none; background: rgb(90 68 34 / .95); }
 .tb-interact.off { display: none; }
-.portrait .tb-interact { --x: 14; --y: 250; max-width: 78vw; }
+.portrait .tb-interact { --x: 14; --y: 250; max-width: 78vw; } .tb-interact .ico { flex: none; }
 
 .rotate { display: none; }
 .portrait[data-device="touch"].playing .rotate.on { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; inset: auto var(--edge) auto var(--edge); top: calc(var(--st) + var(--edge) + 7.4rem); padding: .35rem .35rem .4rem 1rem; background: rgb(11 17 19 / .9); border: solid var(--bronze); border-width: 2px 0 1px; pointer-events: auto; font-size: .95rem; animation: fade .3s; }

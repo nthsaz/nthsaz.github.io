@@ -100,6 +100,9 @@
 [data-device="touch"] .prompt { bottom: calc(var(--sb) + 5rem); }
 [data-device="touch"] .hint { top: calc(var(--st) + 21vh); max-width: min(27rem, 90vw); }
 [data-device="touch"] .notice { top: 27%; font-size: min(1.9rem, 3.6vw); }
+[data-device="touch"]:not(.portrait) :is(.hud:has(.boss.on) .notice, .hud:has(.boss.on) ~ .hint) { top: calc(var(--st) + var(--edge) + 6rem); } /* under the life of a boss */
+.playing[data-device="touch"]:not(.portrait, .in-menu) .hud:has(.boss.on) ~ .toast { inset: calc(var(--st) + var(--edge) + 5.6rem) 0 auto; }
+.playing:not([data-device="touch"], .in-menu) .hud:has(.boss.on) ~ .toast { bottom: calc(var(--sb) + var(--edge) + 4.6rem); }
 [data-device="touch"] .saved { top: calc(var(--st) + var(--edge) + 54px * var(--tk)); }
 .portrait[data-device="touch"] .souls { right: calc(var(--sr) + var(--edge)); top: calc(var(--st) + var(--edge) + 52px * var(--tk)); height: auto; }
 .portrait[data-device="touch"] .boss { width: calc(100vw - 2 * var(--edge)); top: calc(var(--st) + var(--edge) + 92px * var(--tk)); }

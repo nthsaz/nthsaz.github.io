@@ -26,7 +26,7 @@ export function titleScreen(ctx: Ctx, saved: GameState | null, warning: string, 
   return {
     root: h('section', 'screen title', { 'aria-label': 'Tela inicial' }, h('div', 'title-main', null, logo(), h('p', 'title-line', null, 'O sino da cidade afogada parou. Desde então, ninguém termina de morrer.')),
       h('div', 'title-side', null, list, warning && h('p', 'title-warn', null, warning)), foot),
-    back: () => {}, refreshGlyphs,
+    back: () => {}, startGoes: true, refreshGlyphs,
   };
 }
 

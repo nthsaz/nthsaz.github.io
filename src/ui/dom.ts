@@ -41,5 +41,5 @@ export const num = (n: number) => nf.format(Math.round(n));
 export const pct = (n: number) => `${Math.round(n * 100)}%`;
 export function duration(seconds: number): string {
   const m = Math.floor(seconds / 60), hours = Math.floor(m / 60);
-  return (hours ? `${hours} h ${String(m % 60).padStart(2, '0')} min` : m ? `${m} min` : 'menos de um minuto').replace(/ /g, '\u00a0'); // never split over two lines
+  return m ? (hours ? `${hours} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`).replace(/ /g, '\u00a0') : 'menos de um minuto'; // a number and its unit stay on one line
 }

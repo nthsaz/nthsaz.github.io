@@ -4,20 +4,20 @@ export interface Store { readonly persistent: boolean; get(key: string): string 
 const PREFIX = 'ultimo-dobre:';
 export function openStore(open: () => Storage = () => window.localStorage): Store {
   const memory = new Map<string, string>();
-  let disk: Storage | null = null;
+  let disk: Storage | null = null, room = false;
   try {
     const s = open(), probe = PREFIX + 'teste';
-    s.setItem(probe, '1'); s.removeItem(probe);
-    disk = s;
-  } catch { /* blocked: memory only */ }
+    s.getItem(probe); disk = s;
+    s.setItem(probe, '1'); s.removeItem(probe); room = true;
+  } catch { /* blocked: memory only. Full: what is there can still be read, and there may be room later */ }
   return {
-    get persistent() { return disk !== null; },
+    get persistent() { return room; },
     get(key) {
       if (memory.has(key)) return memory.get(key)!;
       try { return disk?.getItem(PREFIX + key) ?? null; } catch { return null; }
     },
     set(key, value) {
-      try { if (disk) { disk.setItem(PREFIX + key, value); memory.delete(key); return true; } } catch { /* full or revoked */ }
+      try { if (disk) { disk.setItem(PREFIX + key, value); memory.delete(key); return room = true; } } catch { /* full or revoked */ }
       memory.set(key, value);
       return false;
     },

@@ -12,6 +12,10 @@ export interface Screen {
   tab?: (dir: -1 | 1) => void;
   /** Extra key that also closes it (the one that opened it). */
   closeOn?: 'equipment' | 'pause';
+  /** Where left and right lead when they leave a column, for columns that belong together. */
+  aside?(from: HTMLElement, dir: 'left' | 'right'): HTMLElement | null;
+  /** Start on the gamepad goes on from here instead of going back. */
+  startGoes?: boolean;
   onClose?: () => void;
   /** Called when it is on top again after another screen closed. */
   onShow?: () => void;
@@ -32,14 +36,16 @@ const isRange = (e: Element | null): e is HTMLInputElement => e instanceof HTMLI
 /** Stack of screens. Real DOM focus is the cursor, so keyboard, gamepad, mouse and screen readers all agree on where it is. */
 export class Menus {
   private stack: Screen[] = []; private last = new Map<Screen, HTMLElement>();
-  private mx = 0; private my = 0;
+  private mx = 0; private my = 0; private rest = 0;
   constructor(readonly host: HTMLElement, private hooks: { change(open: boolean): void; sound(s: UiSound): void }) {
     host.addEventListener('focusin', e => { const t = this.top; if (t) this.last.set(t, e.target as HTMLElement); });
     host.addEventListener('mousemove', e => { // only a mouse that really moved takes the focus
       if (Math.abs(e.clientX - this.mx) + Math.abs(e.clientY - this.my) < 2) return;
-      this.mx = e.clientX; this.my = e.clientY;
-      const el = (e.target as Element).closest<HTMLElement>(FOCUSABLE);
-      if (el && el !== document.activeElement && this.top?.root.contains(el)) focus(el);
+      this.mx = e.clientX; this.my = e.clientY; clearTimeout(this.rest);
+      const el = (e.target as Element).closest<HTMLElement>(FOCUSABLE), inside = () => el !== document.activeElement && !!this.top?.root.contains(el);
+      if (!el || !inside()) return;
+      // On the way to a list the mouse crosses things that would change that very list. Those only answer once it rests on them.
+      if (el.closest('[data-rest]')) this.rest = window.setTimeout(() => inside() && focus(el), 110); else focus(el);
     });
     host.addEventListener('click', e => {
       const b = (e.target as Element).closest('button');
@@ -88,11 +94,17 @@ export class Menus {
     if (t.back) t.back(); else this.pop();
   }
 
+  private shut(s: Screen) { this.hooks.sound('back'); this.pop(s); }
+
   nav(n: Nav, repeat: boolean) {
     const t = this.top, el = document.activeElement as HTMLElement | null;
     if (!t) return;
     if (n === 'back') return this.back();
-    if (n === 'close') { if (t.closeOn) this.back(); return; }
+    if (n === 'close' || n === 'start') { // back to the game from any depth
+      const from = this.stack.find(s => s.closeOn);
+      if (from) this.shut(from); else this.nav(n === 'start' && t.startGoes ? 'ok' : 'back', false);
+      return;
+    }
     if (n === 'prev' || n === 'next') { t.tab?.(n === 'prev' ? -1 : 1); return; }
     if (n === 'ok') { if (el && t.root.contains(el)) el.click(); else this.focusIn(t, false); return; }
     if (!el || !t.root.contains(el)) return this.focusIn(t, false);
@@ -103,13 +115,13 @@ export class Menus {
     }
     // A page of text: up and down read on, and only leave it at its ends.
     if ((n === 'up' || n === 'down') && el.tabIndex === 0 && !/^(BUTTON|INPUT|A)$/.test(el.tagName) && this.scroll(n === 'up' ? -90 : 90)) return;
-    this.move(t.root, el, n, repeat);
+    this.move(t, el, n, repeat);
   }
-  /** Nearest control in that direction; straight neighbours win over diagonal ones. Up and down wrap around. */
-  private move(root: HTMLElement, from: HTMLElement, dir: 'up' | 'down' | 'left' | 'right', repeat: boolean) {
-    const a = from.getBoundingClientRect(), vertical = dir === 'up' || dir === 'down', sign = dir === 'up' || dir === 'left' ? -1 : 1;
+  /** Nearest control in that direction; straight neighbours win over diagonal ones. Up and down wrap around, and stay inside their column. */
+  private move(screen: Screen, from: HTMLElement, dir: 'up' | 'down' | 'left' | 'right', repeat: boolean) {
+    const a = from.getBoundingClientRect(), vertical = dir === 'up' || dir === 'down', column = from.closest<HTMLElement>('[role=group]'), scope = (vertical && column) || screen.root, sign = dir === 'up' || dir === 'left' ? -1 : 1;
     let best: HTMLElement | null = null, bestScore = Infinity, far: HTMLElement | null = null, farScore = Infinity;
-    for (const e of root.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    for (const e of scope.querySelectorAll<HTMLElement>(FOCUSABLE)) {
       if (e === from) continue;
       const b = e.getBoundingClientRect();
       if (!b.width || !b.height) continue;
@@ -122,7 +134,7 @@ export class Menus {
         if (score < bestScore) { bestScore = score; best = e; }
       } else if (vertical && !repeat && main < 0) { const score = main + side * 2.5; if (score < farScore) { farScore = score; far = e; } }
     }
-    const near = best ?? far, to = vertical ? chosen(near) : near;
+    const near = best ?? far, to = dir === 'up' || dir === 'down' ? chosen(near) : column?.contains(near) ? near : screen.aside?.(from, dir) ?? near;
     if (!to) return;
     focus(to);
     to.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -131,7 +143,7 @@ export class Menus {
 
   key(e: KeyboardEvent, action: string | undefined) {
     const n = KEYS[e.code], el = document.activeElement;
-    if (this.top?.closeOn && action === this.top.closeOn && !e.repeat) { e.preventDefault(); return this.back(); }
+    if (this.top?.closeOn && action === this.top.closeOn && !e.repeat) { e.preventDefault(); return this.shut(this.top); }
     if (!n) return;
     if (isRange(el) && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return; // the slider handles these itself
     e.preventDefault();
