@@ -10,7 +10,7 @@ export interface ClothWorld {
   air: Air;
   /** height of the floor under the actor */
   floor: number;
-  legs: Capsules; body: Capsules;
+  legs: Capsules; body: Capsules; /** upper arms, for what hangs over the shoulders */ arms: Capsules;
   /** direction behind the actor and a point on its spine: capes never swing through to the front */
   backX: number; backZ: number; midX: number; midZ: number; u: number;
 }
@@ -24,13 +24,13 @@ export class Cloth {
   readonly inv: Float32Array;
   private readonly n: number; private readonly R: number; private readonly closed: boolean; private readonly pull: Float32Array; private readonly thick: number;
   /** capes hang behind the spine; everything worn high also has to clear the torso */
-  private readonly back: boolean; private readonly torso: boolean;
+  private readonly back: boolean; private readonly torso: boolean; private readonly veil: boolean; private readonly front: boolean;
   fresh = true;
 
   constructor(readonly c: ClothSpec, u: number) {
     const { cols, rows, rest } = c;
     this.R = rows + 1; this.n = cols * this.R; this.closed = c.closed; this.thick = 0.016 * u;
-    this.torso = /cape|veil|mantle|rag|scapB/.test(c.name); this.back = this.torso && !c.closed;
+    this.torso = /cape|veil|mantle|rag|scapB/.test(c.name); this.back = this.torso && !c.closed; this.veil = c.name === 'veil'; this.front = c.name === 'scapF';
     this.p = new Float32Array(this.n * 3); this.v = new Float32Array(this.n * 3); this.o = new Float32Array(this.n * 3); this.t = new Float32Array(this.n * 3);
     this.down = new Float32Array(this.n); this.across = new Float32Array(this.n); this.shear = new Float32Array(this.n); this.shear2 = new Float32Array(this.n); this.pull = new Float32Array(this.R);
     const d = (a: number, b: number): number => Math.hypot(rest[a][0] - rest[b][0], rest[a][1] - rest[b][1], rest[a][2] - rest[b][2]);
@@ -98,7 +98,7 @@ export class Cloth {
       }
       for (let k = 0; k < cols; k++) for (let r = hold + 1; r <= rows; r++) {
         const i = (k * R + r) * 3;
-        this.push(i, w.legs, this.back ? 0.085 * u : this.thick); if (this.torso) this.push(i, w.body, this.thick);
+        this.push(i, w.legs, this.back || this.front ? 0.085 * u : this.thick); if (this.torso) this.push(i, w.body, this.thick); else if (this.front) this.push(i, w.body, -0.04 * u); if (this.veil) this.push(i, w.arms, this.thick);
         if (this.back) { const d = (p[i] - w.midX) * w.backX + (p[i + 2] - w.midZ) * w.backZ, min = 0.06 * u; if (d < min) { p[i] += w.backX * (min - d) * 0.6; p[i + 2] += w.backZ * (min - d) * 0.6; } }
         const fl = w.floor + this.thick; if (p[i + 1] < fl) { p[i + 1] = fl; p[i] += (o[i] - p[i]) * 0.25; p[i + 2] += (o[i + 2] - p[i + 2]) * 0.25; }
       }

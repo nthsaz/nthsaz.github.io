@@ -43,13 +43,13 @@ varying vec4 vH, vQ; varying vec3 vWp; varying vec2 vP, vK;
 void main() {
   // s: how much light, a: how much of what lies behind is covered
   int k = int( vK.x + 0.5 ); float x = vP.x, y = vP.y * 0.5 + 0.5, w = 1.0 - abs( x ), s = 0.0, a = 0.0, r = length( vP ), halo = power( max( 0.0, 1.0 - r ), 2.4 ); vec3 c = vH.rgb; vec4 n = vec4( 0.5 ), m = n;
-  if ( k != 1 && k != 3 ) { n = noiseTex( vQ.xy ); m = noiseTex( vQ.zw ); }
+  vec4 gx = dFdx( vQ ), gy = dFdy( vQ ); if ( k != 1 && k != 3 ) { n = noiseGrad( vQ.xy, gx.xy, gy.xy ); m = noiseGrad( vQ.zw, gx.zw, gy.zw ); }
   if ( k == 0 ) { float core = ramp( 0.24, 0.1, r ), sh = ramp( 0.46 + n.g * 0.4, 0.2, r ); c = mix( c, vec3( 1.0, 0.72, 0.34 ), core * 0.7 ); s = core * 0.9 + sh * 0.85 + halo * 0.6; a = max( core, max( sh * 0.85, halo * 0.8 ) ); }
   else if ( k == 1 ) { a = w * w * y * y; s = a * ( 0.9 + w * w * 1.1 ); a *= 0.8; }
   else if ( k == 3 ) s = halo;
   else if ( k == 4 ) s = ( exp( - x * x * 26.0 ) + exp( - x * x * 5.0 ) * 0.35 ) * power( 1.0 - y, 1.8 ) * ramp( 0.0, 0.03, y ) * ( 0.55 + n.g * 0.9 );
-  else if ( k == 5 ) { vec3 v = vWp - cameraPosition; float g = max( dot( unit( v ), uMoonDir ), 0.0 ); c *= uMoonGlow; s = power( 1.0 - x * x, 1.6 ) * ramp( 0.3, 0.72, n.r * 0.6 + n.g * 0.4 ) * ( 0.62 + m.b * 0.76 ) * ramp( 0.0, 0.1, y ) * ( 1.0 - y * 0.78 ) * ramp( 1.0, 0.8, y ) * ( 0.05 + 0.16 * g * g * g ) * ramp( 2.0, 7.0, length( v ) ); }
-  else if ( k == 6 ) s = ramp( 1.0, 0.93, x ) * ( exp( x * 9.0 - 9.0 ) * 1.5 + x * x * 0.42 ) * ( 0.55 + n.r * 0.8 ) * vP.y * vP.y;
+  else if ( k == 5 ) { vec3 v = vWp - cameraPosition; float g = max( dot( unit( v ), uMoonDir ), 0.0 ); c *= uMoonGlow; s = power( 1.0 - x * x, 1.6 ) * ramp( 0.3, 0.72, n.r * 0.6 + n.g * 0.4 ) * ( 0.62 + m.b * 0.76 ) * ramp( 0.0, 0.1, y ) * ( 1.0 - y * 0.78 ) * ramp( 1.0, 0.8, y ) * ( 0.09 + 0.2 * g * g * g ) * ramp( 2.0, 7.0, length( v ) ); }
+  else if ( k == 6 ) s = ramp( 1.0, 0.92, x ) * ( exp( x * 9.0 - 9.0 ) * 1.35 + x * x * x * 0.4 ) * ( 0.55 + n.r * 0.8 ) * vP.y * vP.y;
   else { // fire. Tongues of flame are eaten from the sides by rising noise, columns and waves from above
     float f = n.g * 0.67 + m.r * 0.43 + 0.13 - y * ( k == 7 ? 0.6 : 0.85 );
     if ( k == 2 ) f = 0.17 + 0.85 * ( 1.0 - abs( x + ( n.r - 0.5 ) * 0.9 * y ) / max( mix( 0.62, 0.04, power( y, 0.8 ) ) * ramp( - 0.02, 0.16, y ), 0.001 ) + ( n.g - 0.5 ) * 1.5 * y + ( m.r - 0.5 ) * 0.7 ) * ramp( 1.0, 0.72, y );
@@ -58,7 +58,7 @@ void main() {
     else if ( k == 7 ) { float deep = x * x, sh = ramp( 0.06, 0.78, deep + ( n.r - 0.5 ) * 0.9 * ( 1.0 - deep ) ) * ( 0.7 + 0.45 * hot ); s = o * ( 0.4 + hot * 0.9 ) * sh; a = min( 0.5, o * sh * 0.6 ); } // the eye looks through most fire in the middle and through none at the outline
     else { s = o * ( 0.5 + ip3( 1.0 - y ) * 2.2 ); a = o * 0.55; }
   }
-  gl_FragColor = finish( vec4( sane( c * ( s * vK.y ) ), share( a * vK.y ) ) );
+  gl_FragColor = overlay( vec4( sane( c * ( s * vK.y ) ), share( a * vK.y ) ) );
 }`;
 
 /** All of them share one state as well: colour is added, alpha covers. */

@@ -1,6 +1,7 @@
 import type { Actor, ActorKind, AttackMove } from '../../shared/types';
 import { TAU, bump, damp, sat, smooth, wrapPi } from '../core/math';
-import { C, type Key, type Moves, type Pose, type Style, type Track, attackTrack, bodyMoves, key, newPose, phaseOf, sample } from './pose';
+import { WEAPONS } from '../../shared/content';
+import { C, type Key, type Moves, type Pose, type Style, type Track, attackTrack, bodyMoves, key, newPose, phaseOf, sample, shown } from './pose';
 
 type Row = [number, Key, 'io' | 'in' | 'out' | 'lin' | 'soft'];
 /** Poses that belong to one creature: how it waits, how it enters, how it roars into its second phase. */
@@ -17,8 +18,8 @@ const ACTS: Partial<Record<ActorKind, Acts>> = {
     roar: ROAR,
   },
   abadessa: {
-    dormant: { TWO: 0, HA: -46, HR: 0.42, HY: -0.24, BA: -46, BE: 88, BR: 0, LA: 10, LR: 0.24, LY: -0.12, LE: -20, LN: 9, HP: -26, GAIT: 0 },
-    intro: [[0.3, { TWO: 0, HA: -46, HR: 0.42, HY: -0.22, BA: -46, BE: 88, BR: 0, LA: 14, LR: 0.26, LY: -0.08, LN: 2, HP: 2, GAIT: 0 }, 'soft'], [0.52, { TWO: 0, HA: -64, HR: 0.46, HY: 0.16, BA: -150, BE: 30, BR: 0, LA: 60, LR: 0.5, LY: 0.06, TW: -30, LN: -8, HP: 12, GAIT: 0, EX: 1 }, 'io'], [0.72, { TWO: 1, HA: -20, HR: 0.44, HY: -0.14, BA: 40, BE: 4, BR: 0, TW: 26, LN: 12, GAIT: 0, EX: 0.6 }, 'in']],
+    dormant: { TWO: 0, HA: -46, HR: 0.42, HY: -0.24, BA: -84, BE: 86, BR: -90, LA: 10, LR: 0.24, LY: -0.12, LE: -20, LN: 9, HP: -26, GAIT: 0 },
+    intro: [[0.3, { TWO: 0, HA: -46, HR: 0.42, HY: -0.22, BA: -84, BE: 86, BR: -90, LA: 14, LR: 0.26, LY: -0.08, LN: 2, HP: 2, GAIT: 0 }, 'soft'], [0.52, { TWO: 0, HA: -64, HR: 0.46, HY: 0.16, BA: -150, BE: 30, BR: 0, LA: 60, LR: 0.5, LY: 0.06, TW: -30, LN: -8, HP: 12, GAIT: 0, EX: 1 }, 'io'], [0.72, { TWO: 1, HA: -20, HR: 0.44, HY: -0.14, BA: 40, BE: 4, BR: 0, TW: 26, LN: 12, GAIT: 0, EX: 0.6 }, 'in']],
     roar: [[0.16, { ...CROUCH, BE: 30, BR: 0, LN: 46 }, 'out'], [0.38, { ...CROUCH, BE: 34, BR: 0, LN: 50, LA: 12, LR: 0.24, LY: 0.08 }, 'soft'], [0.52, { ...ARMS_WIDE, LIFT: 0.16, LN: -22 }, 'in'], [0.82, { ...ARMS_WIDE, LIFT: 0.2, LN: -24 }, 'soft']],
   },
   rei_badalo: {
@@ -41,6 +42,8 @@ export class Animator {
   private kind = ''; private move: AttackMove | null = null; private last = 0; private s = 1; private dur = 0.18;
   /** 0 relaxed, 1 weapon up */
   combat = 0;
+  /** the moment of the attack that is on show: 0..1 windup, 1..2 the cut, 2..3 recovery */
+  phase = 0;
   private fl = 0; private flSide = 1; private rec = 0; private lastHit = 99; private hop = false; private backwards = false; private seed: number;
   fresh = true;
 
@@ -74,7 +77,11 @@ export class Animator {
       case 'sprint': o.set(M.sprint); break;
       case 'block': o.set(M.block); break;
       case 'attack':
-        if (A.move) { sample(this.trackOf(A.move), phaseOf(A.move, t), o); if (A.charge > 0) { const k = A.charge, q = Math.sin(time * 57) * k * k; o[C.LN] -= 4 * k; o[C.TW] -= 5 * k; o[C.PY] -= 0.025 * k; o[C.BE] += q * 1.6; o[C.BA] += Math.sin(time * 43) * k * k * 1.5; o[C.PX] += q * 0.004; } }
+        if (A.move) {
+          const m = A.move, w = m.windup, held = a.kind === 'player' && !!a.weapon && WEAPONS[a.weapon].heavy.id === m.id, p = phaseOf(m, A.t >= w ? Math.max(t, w) : t), to = held && A.charge > 0 && p < 1 ? 1 - 0.1 * smooth(0, 0.3, A.charge) : shown(m, p, this.style.mass, held);
+          // what was held back comes round in real time, even while the game stands still
+          this.phase = change ? to : held ? Math.min(to, this.phase + dt * 20) : to; sample(this.trackOf(m), this.phase, o);
+          if (A.charge > 0 && p < 1) { const k = A.charge, q = Math.sin(time * 57) * k * k; o[C.LN] -= 4 * k; o[C.TW] -= 5 * k; o[C.PY] -= 0.025 * k; o[C.BE] += q * 1.6; o[C.BA] += Math.sin(time * 43) * k * k * 1.5; o[C.PX] += q * 0.004; } }
         break;
       case 'dodge': sample(this.hop ? M.hop : M.roll, sat(t / A.dur), o); break;
       case 'parry': sample(M.parry, sat(t / A.dur), o); break;

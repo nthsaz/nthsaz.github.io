@@ -44,8 +44,9 @@ uniform float uTime, uAmb;
 uniform vec3 uMoonDir, uMoonGlow, uZen, uHor, uGnd, uWarm, uLow;
 uniform vec4 uWind, uBand;
 vec4 noiseTex( vec2 p ) { return texture( uDet, vec3( p, 15.0 ) ); }
-/** For reads inside a branch that differs per pixel, where automatic mip levels are undefined. */
+/** For reads inside a branch or a loop, where automatic mip levels are undefined: at a fixed level, or with the footprint measured beforehand. */
 vec4 noiseLod( vec2 p, float l ) { return textureLod( uDet, vec3( p, 15.0 ), l ); }
+vec4 noiseGrad( vec2 p, vec2 dx, vec2 dy ) { return textureGrad( uDet, vec3( p, 15.0 ), dx, dy ); }
 vec3 skyGrad( vec3 d ) {
   float y = max( d.y, 0.0 ), a = 0.5 + 0.5 * dot( d.xz, uMoonDir.xz ) / max( 0.02, length( d.xz ) * length( uMoonDir.xz ) );
   return mix( mix( uHor, uZen, ramp( 0.0, uBand.z, y ) ), uLow, uBand.w * exp( - y / uBand.x ) * mix( uBand.y, 1.0, a * a * a ) );

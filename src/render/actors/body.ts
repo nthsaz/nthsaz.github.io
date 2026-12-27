@@ -16,6 +16,8 @@ export interface Gait {
 }
 export const GAIT: Gait = { stride: 1, lift: 1, sway: 1, bob: 1, limp: 0, glide: false, lean: 13, swing: 1 };
 export type Ground = (x: number, z: number, y: number) => number;
+/** What the body is told besides the pose. `end` is the point of the weapon farthest out, as height and depth in its own frame. */
+export interface Hands { gaited: boolean; hurry: number; grip2: number; tip: number; butt: number; end: readonly [number, number]; offGrip: boolean; /** the blow should come this far from the middle of the body, metres */ reach: number; /** how much of the shaft may run out through the hands for that, and how much of it is asked for now, 0..1 */ slack: number; out: number }
 
 interface Foot { x: number; z: number; y: number; yaw: number; pitch: number; lift: number; sx: number; sz: number; syaw: number; t: number; dur: number; moving: boolean; swing: boolean }
 const foot = (): Foot => ({ x: 0, z: 0, y: 0, yaw: 0, pitch: 0, lift: 0, sx: 0, sz: 0, syaw: 0, t: 0, dur: 0.2, moving: false, swing: false });
@@ -66,6 +68,8 @@ export class Body {
   readonly head = new Vector3(); readonly chest = new Vector3(); readonly pelvis = new Vector3();
   readonly feet: [Foot, Foot] = [foot(), foot()];
   readonly u: number; readonly lu: number; readonly au: number;
+  /** how much of the shaft has run out through the hands, metres */
+  out = 0;
   phase = 0; private drop = 0; private seen = false; private leanF = 0; private leanS = 0; private spd = 0; private walk = 0;
   /** set for one update when a foot lands; the view turns it into dust */
   landed = -1;
@@ -138,7 +142,7 @@ export class Body {
     }
   }
 
-  update(p: Pose, x: number, y: number, z: number, yaw: number, vx: number, vz: number, dt: number, time: number, ground: Ground, o: { gaited: boolean; hurry: number; grip2: number; tip: number; offGrip: boolean; aimUp: number }): void {
+  update(p: Pose, x: number, y: number, z: number, yaw: number, vx: number, vz: number, dt: number, time: number, ground: Ground, o: Hands): void {
     const d = this.rig.d, u = this.u, lu = this.lu, au = this.au, J = this.rig.joint, W = this.world, g = this.gait, spin = p[C.SPIN] * DEG;
     this.step(p, x, y, z, yaw + spin * (p[C.LOCK] < 0.5 ? 1 : 0), vx, vz, dt, ground, o.gaited, o.hurry);
     // velocity in body space drives lean
@@ -154,7 +158,7 @@ export class Body {
     const place = (q: Vector3): Vector3 => { q.sub(piv).applyQuaternion(q1).add(piv).applyQuaternion(qYaw).add(org); return q; };
     // --- pelvis
     const rest = J[B.PELVIS][1], bob = (g.glide ? 0.004 : lerp(-0.012 * (1 + cos2), 0.026 * (cos2 - 0.5), run)) * g.bob * wk * lu - Math.abs(Math.sin(ph)) * 0.02 * g.limp * wk * lu + breath * 0.0022 * u * (1 - wk);
-    const hipY = rest + p[C.PY] * lu + bob - this.drop;
+    const hipY = rest + p[C.PY] * lu * (g.glide ? 0.4 : 1) + bob - this.drop; // under a long habit no knee may show
     this.pelvis.set(p[C.PX] * lu + sinP * 0.014 * sway * lu, hipY, p[C.PZ] * lu); place(this.pelvis);
     const tw = p[C.TW], ln = p[C.LN] + this.leanF + breath * 0.5, rl = p[C.RL] + this.leanS;
     const eul = (out: Quaternion, base: Quaternion, a: number, b: number, c: number): Quaternion => { out.copy(base); if (a) out.multiply(q2.setFromAxisAngle(Y, a * DEG)); if (b) out.multiply(q2.setFromAxisAngle(X, -b * DEG)); if (c) out.multiply(q2.setFromAxisAngle(Z, -c * DEG)); return out; };
@@ -166,7 +170,7 @@ export class Body {
     this.chest.set(0, J[B.CHEST][1] - J[B.SPINE][1], 0).applyQuaternion(qSpi).add(v2); this.set(B.CHEST, this.chest, qChe);
     // --- head keeps looking where the actor faces
     v3.set(0, J[B.NECK][1] - J[B.CHEST][1], 0).applyQuaternion(qChe).add(this.chest);
-    eul(qHead, qRT, p[C.HD], -p[C.HP] - o.aimUp, 0); q1.copy(qChe).slerp(qHead, 0.82); qHead.copy(q1); q1.copy(qChe).slerp(qHead, 0.45);
+    eul(qHead, qRT, p[C.HD], -p[C.HP], 0); q1.copy(qChe).slerp(qHead, 0.82); qHead.copy(q1); q1.copy(qChe).slerp(qHead, 0.45);
     this.set(B.NECK, v3, q1); this.head.set(0, J[B.HEAD][1] - J[B.NECK][1], 0).applyQuaternion(q1).add(v3); this.set(B.HEAD, this.head, qHead);
 
     // --- arms
@@ -174,17 +178,18 @@ export class Body {
     const ha = p[C.HA] * DEG, la = p[C.LA] * DEG, sw = sinP * g.swing * wk;
     this.grip.set(-Math.sin(ha) * p[C.HR] * au, p[C.HY] * au + breath * 0.004 * u, -Math.cos(ha) * p[C.HR] * au + sw * lerp(0.03, 0.09, run) * au).applyQuaternion(qRT).add(anchor);
     bladeQuat(p[C.BA] * DEG, p[C.BE] * DEG + breath * 0.012, p[C.BR] * DEG, q1); this.weaponQ.copy(qRT).multiply(q1);
+    this.axis.set(0, 1, 0).applyQuaternion(this.weaponQ); this.out = o.out > 0.001 ? this.letOut(x, z, o) * o.out : 0;
     // keep long weapons out of the floor
-    this.axis.set(0, 1, 0).applyQuaternion(this.weaponQ);
+    const long = o.tip + this.out;
     if (o.tip > 0) {
-      const ty = this.grip.y + this.axis.y * o.tip, fl = y + 0.03 * u;
+      const ty = this.grip.y + this.axis.y * long, fl = y + 0.03 * u;
       if (ty < fl) {
-        const ny = clamp((fl - this.grip.y) / o.tip, -1, 1), h = Math.hypot(this.axis.x, this.axis.z) || 1, k = Math.sqrt(1 - ny * ny) / h;
+        const ny = clamp((fl - this.grip.y) / long, -1, 1), h = Math.hypot(this.axis.x, this.axis.z) || 1, k = Math.sqrt(1 - ny * ny) / h;
         v2.set(this.axis.x * k, ny, this.axis.z * k); q2.setFromUnitVectors(this.axis, v2); this.weaponQ.premultiply(q2); this.axis.copy(v2);
       }
     }
     this.arm(false, this.grip, this.axis, p[C.HE], anchor);
-    this.weapon.compose(this.grip, this.weaponQ, ONE);
+    this.weapon.compose(v2.copy(this.grip).addScaledVector(this.axis, this.out), this.weaponQ, ONE);
 
     const two = p[C.TWO], runArm = o.offGrip ? 0 : run * wk * 0.6;
     this.hL.set(-Math.sin(la) * p[C.LR] * au, lerp(p[C.LY], -0.36, runArm) * au + breath * 0.004 * u, -Math.cos(la) * p[C.LR] * au - sw * lerp(0.1, 0.24, run) * au * (o.offGrip ? 0.2 : 1)).applyQuaternion(qRT).add(anchor);
@@ -194,7 +199,7 @@ export class Body {
     if (two > 0.001) {
       // slide the second hand up or down the shaft until the arm reaches it
       const sh = v4.set(-d.shX, 0, 0).applyQuaternion(qChe).add(anchor), reach = (d.upper + d.fore + d.hand * 0.9) * 0.98;
-      const want = o.grip2 * lerp(1, p[C.SLIDE], o.grip2 > 0 ? 1 : 0), near = Math.sign(want || 1) * 0.1 * au; let s = want;
+      const want = o.grip2 > 0 ? o.grip2 * p[C.SLIDE] : Math.max(o.grip2, o.butt + this.out + 0.09 * u), near = Math.sign(want || 1) * 0.1 * au; let s = want;
       for (let i = 0; i < 6; i++) { v5.copy(this.grip).addScaledVector(this.axis, s); if (v5.distanceTo(sh) <= reach || Math.abs(s) <= Math.abs(near)) break; s = lerp(s, near, 0.34); }
       this.hL.lerp(v5, two); ax.lerp(this.axis, two).normalize();
     }
@@ -226,12 +231,24 @@ export class Body {
       v2.subVectors(this.ank, this.hip); const dl = v2.length(); if (dl > max) this.ank.copy(this.hip).addScaledVector(v2, max / dl);
       this.pole.set(side * 0.16, 0, -1).applyQuaternion(lock > 0.5 ? this.qH.copy(qPel).slerp(q2.setFromAxisAngle(Y, f.yaw), 0.6) : qRT);
       elbow(this.hip, this.ank, d.thigh, d.shin, this.pole, this.kne, this.bR);
+      if (g.glide) this.kne.lerpVectors(this.hip, this.ank, d.thigh / (d.thigh + d.shin)); // no knee pushes through the habit
       this.bR.negate();
       limbQuat(v2.subVectors(this.kne, this.hip), this.bR, q2); this.set(th, this.hip, q2);
       limbQuat(v2.subVectors(this.ank, this.kne), this.bR, q2); this.set(th + 1, this.kne, q2);
       this.set(th + 2, this.ank, q1);
     }
     this.drop = clamp(damp(this.drop, clamp(this.drop + need, 0, 0.16 * lu), need > 0 ? 24 : 9, dt), 0, 0.16 * lu);
+  }
+
+  /** How far a shaft must run out through the hands for its end to come `reach` metres from the middle of the body. */
+  private letOut(x: number, z: number, o: Hands): number {
+    const a = this.axis, aa = a.x * a.x + a.z * a.z; let s = o.slack; if (s < 0.01 || aa < 0.04) return 0;
+    for (let i = 0; i < 2; i++) {
+      v1.set(0, i ? o.end[0] : o.tip, i ? o.end[1] : 0).applyQuaternion(this.weaponQ).add(this.grip);
+      const tx = v1.x - x, tz = v1.z - z, b = tx * a.x + tz * a.z, q = b * b - aa * (tx * tx + tz * tz - o.reach * o.reach);
+      s = Math.min(s, q > 0 ? Math.max(0, (Math.sqrt(q) - b) / aa) : 0);
+    }
+    return s;
   }
 
   /** Clavicle, two-bone arm and fist for one side. Pulls `at` back when the arm cannot reach it. */

@@ -15,14 +15,14 @@ export function buildAbadessa(phase: number): Model {
   if (burnt) b.shade = (x, y, z, _a, _b, _c, rgb) => { const g = smooth(1.15, 0.1, y + fbm3(x * 3, y * 3, z * 3, 2) * 0.7); if (rgb[2] > rgb[0]) { for (let k = 0; k < 3; k++) rgb[k] = lerp(rgb[k], [0.75, 0.2, 0.06][k], g * g); rgb[3] = 0.55 * Math.pow(smooth(0.62, -0.05, y + fbm3(x * 6, y * 4, z * 6, 2) * 0.45), 2); } };
   // slim body under the cloth
   b.add(torsoPart(r, { hips: [0.094, 0.078], waist: [0.09, 0.075], ribs: [0.112, 0.088], chest: [0.126, 0.09], neck: 0.043 }, 1, 22), gown, { bind: torsoBind(r) });
-  pair(m, loft([{ y: 0.06, x: d.hipX, rx: 0.05 }, { y: 0.5, x: d.hipX, rx: 0.075 }, { y: 0.98, x: d.hipX, rx: 0.08 }, { y: 1.8, x: d.hipX * 0.55, rx: 0.055 }], 8, 1), gownIn, l => ({ bind: auto(r, l ? [B.THIGH_L, B.SHIN_L] : [B.THIGH_R, B.SHIN_R], 6) }));
+  pair(m, loft([{ y: 0.06, x: d.hipX, rx: 0.036 }, { y: 0.5, x: d.hipX, rx: 0.046 }, { y: 0.98, x: d.hipX, rx: 0.05 }, { y: 1.8, x: d.hipX * 0.55, rx: 0.05 }], 7, 1), gown, l => ({ bind: auto(r, l ? [B.THIGH_L, B.SHIN_L] : [B.THIGH_R, B.SHIN_R], 6) }));
   pair(m, ellipsoid(0.055, 0.04, 0.15, 10, 6).move(d.hipX, 0.045, -0.08), gown, l => ({ bind: l ? B.FOOT_L : B.FOOT_R }));
   // gown: bodice flows straight into a bell skirt with a long train
   skirt(m, { name: 'gown', top: py + 0.2, bottom: 0.03, r0: [0.152, 0.13], r1: [0.6, 0.56], s: gown, lining: gownIn, cols: 12, rows: 6, folds: { n: 9, amp: 0.13, seed: 3 }, torn: burnt ? 0.24 : 0.05, seed: 7, nu: 70, nv: 18, train: 0.16, bell: 1.5, stiff: 0.16, thick: 0.016 });
   // over-gown panel (scapular) front and back in white, with a gold border
   for (const back of [false, true]) {
     cape(m, { name: back ? 'scapB' : 'scapF', w0: 0.105, w1: 0.2, top: cy + 0.16, bottom: burnt ? 1.0 : 0.62, z: back ? 0.16 : 0, curve: 0.35, s: white, lining: whiteIn, cols: 3, rows: 7, folds: { n: 2, amp: 0.07, seed: 9 }, torn: burnt ? 0.5 : 0.04, seed: back ? 3 : 8, nu: 10, nv: 18, flare: 0.17, parent: B.CHEST, stiff: 0.12 });
-    if (!back) frontCloth(m, 0.15);
+    if (!back) frontCloth(m, 0.165);
   }
   b.add(band([0, 1, 2, 3, 4, 5, 6].map(k => ({ a: (k / 6) * TAU, y: py + 0.19 + 0.02 * Math.cos(k), rx: 0.165, rz: 0.145 })), 0.06, 0.014, 34), stole, { bind: torsoBind(r) });
   // rosary of little bells falling from the belt

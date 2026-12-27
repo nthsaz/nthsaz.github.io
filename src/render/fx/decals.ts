@@ -33,7 +33,7 @@ void main() {
   } else { // glowing cracks that cool down
     float w = abs( n.r - 0.5 ) * 7.0 + abs( m.b - 0.5 ) * 1.6; float cr = ramp( 0.55, 0.1, w ) * ramp( 1.0, 0.35, r + ( m.r - 0.5 ) * 0.5 ); a = cr * power( 1.0 - q, 2.2 ) * 1.6 * vA.z; s = ( cr * 0.8 + ramp( 0.9, 0.1, r ) * 0.3 ) * ramp( 1.0, 0.5, q ) * vA.z; }
   float f = 1.0 - fogAmount( vWp, cameraPosition );
-  gl_FragColor = finish( vec4( sane( c * a * f * 1.7 ), share( s * f ) ) );
+  gl_FragColor = overlay( vec4( sane( c * a * f * 1.7 ), share( s * f ) ) );
 }`,
     });
     this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = over ? 72 : 57; this.mesh.matrixAutoUpdate = false;

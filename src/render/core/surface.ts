@@ -110,10 +110,10 @@ float moonlit() {
   if ( ! receiveShadow || c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0 ) return 1.0;
   #if Q > 0
   float k = 0.0, a = grain() * 6.28318; vec2 w = directionalLightShadows[ 0 ].shadowRadius / directionalLightShadows[ 0 ].shadowMapSize;
-  for ( int i = 0; i < 5; i ++ ) { float f = float( i ), t = f * 2.39996323 + a; k += texture( directionalShadowMap[ 0 ], vec3( c.xy + vec2( cos( t ), sin( t ) ) * sqrt( ( f + 0.5 ) * 0.2 ) * w, c.z ) ); }
+  for ( int i = 0; i < 5; i ++ ) { float f = float( i ), t = f * 2.39996323 + a; k += textureLod( directionalShadowMap[ 0 ], vec3( c.xy + vec2( cos( t ), sin( t ) ) * sqrt( ( f + 0.5 ) * 0.2 ) * w, c.z ), 0.0 ); }
   return k * 0.2;
   #else
-  return texture( directionalShadowMap[ 0 ], c );
+  return textureLod( directionalShadowMap[ 0 ], c, 0.0 );
   #endif
   #else
   return 1.0;
@@ -165,11 +165,11 @@ void main() {
   #endif
   alb = clamp( alb, 0.0, 1.0 );
   #ifdef K_BODY
-  float dis = 0.0;
+  float dis = 0.0; vec3 gx = dFdx( vBind ), gy = dFdy( vBind );
   // a body right against the lens thins out instead of filling the picture, and so does one at the edge of sight
   gone = min( ramp( 0.45, 1.05, distance( vWp, cameraPosition ) ), 1.0 - uDissolve.w ) < grain() * 0.999;
   if ( uDissolve.x > 0.0 ) {
-    float dn = noiseTex( vBind.xy * 1.7 + vBind.z * 0.9 ).b * 0.62 + noiseTex( vBind.zy * 0.7 ).r * 0.38;
+    float dn = noiseGrad( vBind.xy * 1.7 + vBind.z * 0.9, gx.xy * 1.7 + gx.z * 0.9, gy.xy * 1.7 + gy.z * 0.9 ).b * 0.62 + noiseGrad( vBind.zy * 0.7, gx.zy * 0.7, gy.zy * 0.7 ).r * 0.38;
     float dv = dn * 0.55 + ( vBind.y / max( uDissolve.z, 0.1 ) ) * 0.45 - uDissolve.x * 1.12 + 0.06;
     gone = gone || dv < 0.0; dis = ramp( 0.09, 0.0, dv );
   }
@@ -194,10 +194,11 @@ void main() {
   float a2 = sq( rough * rough ), kv = sqrt( a2 + ( 1.0 - a2 ) * nv * nv ); vec2 ab = dfgFit( rough, nv );
   #endif
   #ifdef K_BODY
-  for ( int k = 0; k < NUM_POINT_LIGHTS + 2; k ++ ) {
+  const int LAMPS = NUM_POINT_LIGHTS + 2;
   #else
-  for ( int k = 0; k < NUM_POINT_LIGHTS + 1; k ++ ) {
+  const int LAMPS = NUM_POINT_LIGHTS + 1;
   #endif
+  for ( int k = 0; k < LAMPS; k ++ ) {
     vec3 ld = directionalLights[ 0 ].direction, lc = directionalLights[ 0 ].color * shade;
     // each lamp by its own fixed index: reading them by a variable one takes a rasteriser on the processor far more code
     vec3 at = vec3( 0.0 ); vec2 fall = vec2( 0.0 );
@@ -254,13 +255,14 @@ void main() {
   // --- what makes a body stand out: its rim, the sheen of a tempered blade, the flash of a blow, the embers of its end
   float edge = share( 1.0 - abs( dot( nrm, eye ) ) ), alpha = 1.0;
   if ( uGhost > 0.5 ) { // an echo: hollow light that runs upwards, dense only at the silhouette
-    float run = noiseTex( vec2( ( vBind.x + vBind.z ) * 0.9, vBind.y * 0.7 - uTime * 0.23 ) ).g, fine = noiseTex( vec2( vBind.x - vBind.z, vBind.y * 1.6 - uTime * 0.5 ) * 1.3 ).r;
+    float run = noiseGrad( vec2( ( vBind.x + vBind.z ) * 0.9, vBind.y * 0.7 - uTime * 0.23 ), vec2( ( gx.x + gx.z ) * 0.9, gx.y * 0.7 ), vec2( ( gy.x + gy.z ) * 0.9, gy.y * 0.7 ) ).g;
+    float fine = noiseGrad( vec2( vBind.x - vBind.z, vBind.y * 1.6 - uTime * 0.5 ) * 1.3, vec2( gx.x - gx.z, gx.y * 1.6 ) * 1.3, vec2( gy.x - gy.z, gy.y * 1.6 ) * 1.3 ).r;
     col = uRim.rgb * ( 0.16 + dot( alb, vec3( 0.6, 1.0, 0.6 ) ) * 0.5 + edge * edge * 1.5 + ramp( 0.5, 0.78, run ) * 0.55 + ramp( 0.6, 0.85, fine ) * 0.3 );
     alpha = share( 0.34 + power( edge, 1.5 ) * 0.62 + ramp( 0.52, 0.8, run ) * 0.25 + dis );
   } else {
     float side = 0.4 + 0.6 * saturate( dot( wn, unit( uMoonDir + vec3( 0.0, 0.7, 0.0 ) ) ) * 0.8 + 0.2 );
     col += uRim.rgb * power( edge, uRim.w ) * side * ( 0.3 + 0.7 * vTint.a ) * ( 0.45 + min( 1.0, dot( alb, vec3( 1.6 ) ) ) );
-    if ( uSheen.w > 0.0 ) { float sw = noiseTex( vec2( vBind.y * 0.9 - uTime * 0.22, vBind.x * 1.5 + vBind.z ) ).r; col += uSheen.rgb * uSheen.w * ( ramp( 0.56, 0.86, sw ) * ( 0.35 + 0.65 * metal ) + power( edge, 2.5 ) * 0.5 ) * ( 0.3 + metal ); }
+    if ( uSheen.w > 0.0 ) { float sw = noiseGrad( vec2( vBind.y * 0.9 - uTime * 0.22, vBind.x * 1.5 + vBind.z ), vec2( gx.y * 0.9, gx.x * 1.5 + gx.z ), vec2( gy.y * 0.9, gy.x * 1.5 + gy.z ) ).r; col += uSheen.rgb * uSheen.w * ( ramp( 0.56, 0.86, sw ) * ( 0.35 + 0.65 * metal ) + power( edge, 2.5 ) * 0.5 ) * ( 0.3 + metal ); }
     col += uFlash.rgb * uFlash.w * ( 0.1 + 1.3 * edge * edge );
   }
   col += uDissolveCol * ( dis * uDissolve.y );

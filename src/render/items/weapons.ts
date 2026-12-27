@@ -1,5 +1,5 @@
 import type { ShieldId, WeaponId } from '../../shared/types';
-import { type Baked, Builder, L, type Part, type Surf, type V2, type V3, box, chain, cone, curve, ellipsoid, ico, join, lathe, loft, mixHex, prism, ring, sheet, skinRings, surf, torus, tube } from '../core/sculpt';
+import { type Baked, Builder, L, type Part, type Surf, type V2, type V3, box, chain, cone, curve, ellipsoid, getDetail, ico, join, lathe, loft, mixHex, prism, ring, sheet, skinRings, surf, torus, tube } from '../core/sculpt';
 import { TAU, hash, lerp, noise3, sat, smooth } from '../core/math';
 import { bakeAO } from '../core/bake';
 
@@ -129,29 +129,38 @@ function martelo(b: Builder): Partial<Arm> {
   return { grip2: -0.16, trail: [0.5, 0, 0.9, 0], butt: -0.42, tip: 0.91, mass: 0.85 };
 }
 
-function scythe(b: Builder, k: number, bladeS: Surf, shaftS: Surf, trim: Surf): void {
-  const top = 1.06 * k, low = -0.92 * k;
-  const pts = curve([[0, low, 0.03 * k], [0, -0.76 * k, 0.006 * k], [0, -0.62 * k, 0], [0, -0.2 * k, 0], [0, 0.2 * k, 0], [0, 0.65 * k, 0.03 * k], [0, top, -0.03 * k]], 24);
-  b.add(tube(pts, t => lerp(0.0185, 0.0165, t) * k * (1 + 0.05 * Math.sin(t * 40)), 9), shaftS);
-  b.add(grip(-0.09, 0.09, 0.0195, 7), leather); b.add(grip(-0.62 * k, -0.42 * k, 0.0195, 7), leather);
-  // the blade grows out of the head like a drying ear of wheat bending forward
-  const N = 20, spine = (t: number): V2 => [-(0.03 + 0.86 * Math.pow(t, 0.92)) * k, (0.03 + 0.2 * Math.sin(t * 2.35) - 0.3 * t * t) * k];
-  b.add(skinRings([...new Array(N + 1)].map((_, i) => {
-    const t = i / N, [z, y] = spine(t), [z2, y2] = spine(t + 0.02), l = Math.hypot(z2 - z, y2 - y), nz = -(y2 - y) / l, ny = (z2 - z) / l;
-    const w = (0.098 * Math.pow(Math.sin(Math.min(1, t * 1.7 + 0.22) * Math.PI * 0.5), 0.8) * (1 - Math.pow(t, 2.4)) + 0.0012) * k, th = 0.0062 * (1 - t * 0.7) * k;
-    return [[th, y + top, z], [th * 0.9, y + ny * w * 0.35 + top, z + nz * w * 0.35], [0.0005, y + ny * w + top, z + nz * w], [-0.0005, y + ny * w + top, z + nz * w], [-th * 0.9, y + ny * w * 0.35 + top, z + nz * w * 0.35], [-th, y + top, z], [-th * 0.5, y - ny * 0.008 * k + top, z - nz * 0.008 * k], [th * 0.5, y - ny * 0.008 * k + top, z - nz * 0.008 * k]] as V3[];
-  }), { cap0: true, cap1: true }), bladeS, { crease: 26 });
-  b.add(box(0.044 * k, 0.12 * k, 0.07 * k, 0.012 * k).rx(0.15).move(0, top - 0.0 * k, -0.02 * k), trim);
-  b.add(torus(0.024 * k, 0.006 * k, 14, 6).move(0, top - 0.085 * k, -0.018 * k), trim); b.add(torus(0.024 * k, 0.006 * k, 14, 6).move(0, top - 0.12 * k, -0.015 * k), trim);
-  b.add(tube(curve([[0, top + 0.055 * k, -0.02 * k], [0, top + 0.12 * k, 0.03 * k], [0, top + 0.13 * k, 0.09 * k], [0, top + 0.08 * k, 0.12 * k]], 10), t => lerp(0.013, 0.004, t) * k, 7), trim);
-  b.add(lathe([[0.0006, low - 0.09 * k], [0.01 * k, low - 0.06 * k], [0.019 * k, low], [0.017 * k, low + 0.05 * k]], 8).move(0, 0, 0.03 * k), trim);
+/** A crozier that was given an edge. The crook uncurls from the staff like a fern, a turn and a half and a little more: its outer curve is hammered flat and ground sharp,
+ *  and one long thorn leaves it forwards. `k` scales it all. Gives back the spiral, by degrees from the neck, so that each owner can dress their own. */
+function crozier(b: Builder, k: number, o: { edge: Surf; plate: Surf; metal: Surf; trim: Surf; shaft: Surf; nick: number }): (deg: number, out?: number) => V3 {
+  const low = -0.92 * k, yc = 0.82 * k, zc = -0.33 * k, rad = Math.PI / 180, C = (y: number, z: number): V3 => [0, yc + y * k, zc + z * k];
+  const at = (q: number, out = 0): V3 => { const r = 0.33 - 0.16 * q / 360 + out; return C(Math.sin(q * rad) * r, Math.cos(q * rad) * r); };
+  b.add(tube(curve([[0, low, 0.03 * k], [0, -0.76 * k, 0.006 * k], [0, -0.62 * k, 0], [0, -0.2 * k, 0], [0, 0.2 * k, 0], [0, 0.58 * k, 0]], 15), t => 0.0172 * k * (1 + 0.05 * Math.sin(t * 40)), 8), o.shaft);
+  b.add(grip(-0.09, 0.09, 0.0192 * k, 5), leather); b.add(grip(-0.62 * k, -0.42 * k, 0.0192 * k, 5), leather);
+  b.add(lathe([[0.0006, low - 0.09 * k], [0.01 * k, low - 0.06 * k], [0.019 * k, low], [0.017 * k, low + 0.05 * k]], 8).move(0, 0, 0.03 * k), o.trim);
+  b.add(lathe(([[0.0165, 0.54], [0.03, 0.552], [0.03, 0.566], [0.021, 0.578], [0.045, 0.602], [0.051, 0.622], [0.045, 0.642], [0.021, 0.666], [0.028, 0.678], [0.017, 0.7]] as V2[]).map(([r, y]) => [r * k, y * k] as V2), 10), o.trim);
+  // the crook itself: plain where it carries the edge, beaded where it curls in on itself
+  const STEP = 12, N = 50, pts: V3[] = [[0, 0.66 * k, 0], [0, 0.74 * k, 0], ...[...new Array(N + 1)].map((_, i) => at(i * STEP)), C(-0.057, -0.002)], last = pts.length - 1;
+  b.add(tube(pts, t => { const q = (t * last - 2) * STEP; return lerp(0.0205, 0.0165, sat(q / 600)) * (q > 238 ? 0.88 + 0.32 * Math.abs(Math.sin(q * Math.PI / 60)) : 1) * k; }, 6, { ref: [1, 0, 0] }), o.metal);
+  for (const [q, h] of [[258, 0.066], [292, 0.054], [328, 0.042]]) b.add(cone(0.0125 * k, h * k, 5).rx((68 - q) * rad).move(...at(q, 0.006)), o.metal);
+  for (const q of [3, 240]) b.add(torus(0.0225 * k, 0.007 * k, 10, 5).rx(-q * rad).move(...at(q)), o.trim);
+  // the edge: from the neck over the top, out along the thorn, back under it and down the front
+  const TIP = 18, outer = [...curve([at(6, 0.012), at(35, 0.05), at(65, 0.068), at(95, 0.074), at(122, 0.076), C(0.214, -0.32), C(0.156, -0.43), C(0.12, -0.555)], TIP), ...curve([C(0.12, -0.555), C(0.084, -0.44), C(0.018, -0.342), at(197, 0.05), at(218, 0.031), at(238, 0.01)], 12).slice(1)];
+  const inner = [6, 35, 65, 95, 122, 142, 160, 168, 181, 197, 218, 238], angle = (i: number): number => { const f = i < TIP ? i * 6 / TIP : 6 + (i - TIP) * 5 / 12, j = Math.min(10, Math.floor(f)); return lerp(inner[j], inner[j + 1], f - j); };
+  // dark hammered plate, and only its rim ground to bright steel
+  const lip = outer.map((p, i) => { const u = outer[Math.max(0, i - 1)], v = outer[Math.min(outer.length - 1, i + 1)], l = Math.hypot(v[1] - u[1], v[2] - u[2]) || 1, w = Math.min(0.026 * k, Math.hypot(p[1] - outer[TIP][1], p[2] - outer[TIP][2]) * 0.27), bite = i !== TIP && hash(i, 5) < o.nick ? 0.4 : 0, ny = (v[2] - u[2]) / l, nz = -(v[1] - u[1]) / l, [, iy, iz] = at(angle(i)); return i === TIP ? { iy, iz, y: p[1], z: p[2], my: p[1], mz: p[2] + 0.004 * k } : { iy, iz, y: p[1] + ny * w * bite, z: p[2] + nz * w * bite, my: p[1] + ny * w, mz: p[2] + nz * w }; }), t0 = 0.009 * k, t1 = 0.0062 * k;
+  const rows = getDetail() < 1 ? lip.filter((_, i) => i % 3 === 0) : lip;
+  b.add(skinRings(rows.map(p => [[-t0, p.iy, p.iz], [-t1, p.my, p.mz], [t1, p.my, p.mz], [t0, p.iy, p.iz]] as V3[]), { cap0: true, cap1: true }), o.plate, { crease: 24 });
+  b.add(skinRings(rows.map(p => [[-t1 * 1.04, p.my, p.mz], [-0.0004, p.y, p.z], [0.0004, p.y, p.z], [t1 * 1.04, p.my, p.mz]] as V3[]), { cap0: true, cap1: true }), o.edge, { crease: 24 });
+  return at;
 }
-function foice(b: Builder): Partial<Arm> {
-  scythe(b, 1, steel(0xbcc3c8, 0.22), surf(0x30261f, L.BARK, 0.7), surf(0x9a9186, L.METAL, 0.4, 1));
-  // tied wheat and a wax seal from the convent
-  for (let i = 0; i < 7; i++) { const a = -0.5 + i * 0.16; b.add(tube([[0.012, 0.92, 0], [0.02 + Math.cos(i) * 0.012, 1.0, 0.02 + a * 0.03], [0.026 + Math.sin(i * 2) * 0.016, 1.11, a * 0.1 + 0.03]], 0.0022, 4), surf(0xb39a5a, L.CLOTH, 0.9)); b.add(ellipsoid(0.005, 0.02, 0.005, 6, 4).rx(a * 0.4).move(0.026 + Math.sin(i * 2) * 0.016, 1.125, a * 0.1 + 0.03), surf(0xc9ae66, L.CLOTH, 0.9)); }
-  b.add(lathe([[0.0006, -0.004], [0.02, -0.003], [0.021, 0.003], [0.014, 0.006], [0.0006, 0.005]], 12).rz(-Math.PI / 2).move(0.024, 0.9, 0), surf(0x7a1f1f, L.PLAIN, 0.35));
-  return { grip2: -0.52, trail: [0.9, -0.35, 0.84, -0.88], butt: -1.0, tip: 1.15, mass: 0.55 };
+function baculo(b: Builder): Partial<Arm> { // carried too long: chipped edge, green bronze, the light in its eye burnt down
+  crozier(b, 1, { edge: steel(0xb4bbbd, 0.28), plate: surf(0x5f553c, L.PLATE, 0.5, 0.95), metal: surf(0x75623e, L.METAL, 0.48, 0.95), trim: surf(0x8d7444, L.METAL, 0.46, 1), shaft: surf(0x33281f, L.BARK, 0.75), nick: 0.24 });
+  b.add(loft([{ y: 0.758, rx: 0.02 }, { y: 0.768, rx: 0.022 }, { y: 0.786, rx: 0.017 }, { y: 0.782, rx: 0.008 }], 8, 1).noise(0.005, 40, 3).move(0, 0, -0.33), wax); b.add(drip(0.01, 0.768, -0.318, 0.05), wax);
+  // the strip of linen that croziers wear under the crook
+  const linen = surf(0xb3a78c, L.CLOTH, 0.95), old = surf(0x80705a, L.CLOTH, 0.96);
+  b.add(torus(0.0215, 0.0085, 9, 5).noise(0.004, 60, 2).move(0, 0.722, 0), linen); b.add(ellipsoid(0.013, 0.017, 0.012, 7, 5).move(0.018, 0.716, 0.018), linen);
+  b.add(ribbon([[0.02, 0.715, 0.02], [0.05, 0.62, 0.055], [0.044, 0.5, 0.05], [0.066, 0.36, 0.064]], 0.05, [0.5, 0, -0.86]), linen); b.add(ribbon([[0.014, 0.715, 0.024], [0.0, 0.63, 0.066], [0.016, 0.54, 0.058], [0.004, 0.45, 0.074]], 0.044, [0.9, 0, 0.3]), old);
+  return { grip2: -0.52, trail: [1.14, -0.33, 0.94, -0.885], butt: -1.0, tip: 1.15, mass: 0.55 };
 }
 
 // ---- what the drowned carry
@@ -226,11 +235,15 @@ function pa(b: Builder): Partial<Arm> { // Osório's spade: a grave-digger's sho
   for (const z of [-0.2, 0.2]) b.add(box(0.07, 0.035, 0.17, 0.012).move(0.02, 1.075, z), ir);
   return { grip2: -0.72, trail: [1.15, 0, 2.08, 0], butt: -1.08, tip: 2.08, mass: 1 };
 }
-function foiceInes(b: Builder): Partial<Arm> {
-  scythe(b, 1.42, steel(0xd6dde2, 0.15), surf(0x211a18, L.BARK, 0.6), surf(0xb58a4a, L.METAL, 0.32, 1));
-  for (let i = 0; i < 9; i++) { const t = i / 9; b.add(drip(0.01, 1.5 + 0.12 * Math.sin(t * 2.5), -0.1 - t * 0.75, 0.05 + hash(i, 8) * 0.11, 0.012), wax); }
-  for (const y of [-0.9, -0.2, 0.4, 0.95]) b.add(torus(0.03, 0.007, 14, 6).move(0, y, 0.01), surf(0xb58a4a, L.METAL, 0.32, 1));
-  return { grip2: -0.74, trail: [1.28, -0.5, 1.2, -1.24], butt: -1.42, tip: 1.62, mass: 0.6 };
+function baculoInes(b: Builder): Partial<Arm> { // the abbess keeps her vigil light in the eye of the crook, and the wax has run over it for years
+  const k = 1.42, at = crozier(b, k, { edge: steel(0xe2e8ec, 0.16), plate: surf(0x5a4129, L.PLATE, 0.42, 1), metal: surf(0x7c5932, L.METAL, 0.34, 1), trim: surf(0xb58a4a, L.METAL, 0.32, 1), shaft: surf(0x211a18, L.BARK, 0.6), nick: 0 }), y = (0.82 - 0.05) * k, z = -0.33 * k;
+  b.add(lathe([[0.008, -0.014], [0.03, -0.004], [0.038, 0.014], [0.03, 0.012], [0.02, 0.004]], 9).move(0, y, z), surf(0xb58a4a, L.METAL, 0.32, 1));
+  b.add(loft([{ y: 0, rx: 0.034 }, { y: 0.02, rx: 0.028 }, { y: 0.07, rx: 0.024 }, { y: 0.098, rx: 0.022 }, { y: 0.09, rx: 0.012 }], 8, 1).noise(0.006, 22, 4).move(0, y, z), wax);
+  b.add(loft([{ y: 0, rx: 0.004 }, { y: 0.02, rx: 0.0145 }, { y: 0.045, rx: 0.011 }, { y: 0.09, rx: 0.0006 }], 7, 2).move(0, y + 0.096, z), surf(0xffb457, L.PLAIN, 0.5, 0, 1));
+  for (let i = 0; i < 3; i++) b.add(drip(Math.cos(i * 2.2) * 0.03, y + 0.004, z + Math.sin(i * 2.2) * 0.03, 0.05 + hash(i, 8) * 0.05, 0.009), wax);
+  b.add(tube([246, 258, 270, 282, 294, 304].map(q => at(q, 0.002)), t => (0.021 + 0.012 * Math.sin(t * Math.PI)) * k, 7, { ref: [1, 0, 0] }).noise(0.007, 24, 6), wax);
+  for (let i = 0; i < 4; i++) { const p = at(256 + i * 13, 0.018); b.add(drip((hash(i, 2) - 0.5) * 0.03, p[1], p[2], 0.07 + hash(i, 6) * 0.12, 0.012), wax); }
+  return { grip2: -0.74, trail: [1.62, -0.47, 1.335, -1.257], butt: -1.42, tip: 1.62, mass: 0.6 };
 }
 function badaloRei(b: Builder): Partial<Arm> { // the clapper torn from his own body
   const s = surf(0x5a4330, L.METAL, 0.42, 1), w = surf(0xdca75c, L.METAL, 0.2, 1);
@@ -250,7 +263,7 @@ function frasco(b: Builder): Partial<Arm> { // healing flask, liquid light in a 
   return { grip2: 0, trail: [0, 0, 0, 0], butt: -0.08, tip: 0.07, mass: 0 };
 }
 
-const MAKERS: Record<ArmId, (b: Builder) => Partial<Arm>> = { espada, espadao, lamina, lanca, martelo, foice, castical, partasana, arco, flecha: arrowPart, maco, pa, foice_ines: foiceInes, badalo_rei: badaloRei, frasco };
+const MAKERS: Record<ArmId, (b: Builder) => Partial<Arm>> = { espada, espadao, lamina, lanca, martelo, foice: baculo, castical, partasana, arco, flecha: arrowPart, maco, pa, foice_ines: baculoInes, badalo_rei: badaloRei, frasco };
 export function buildArm(id: ArmId): Arm {
   const b = new Builder(), m = MAKERS[id](b);
   return { grip2: 0, trail: [0, 0, 1, 0], butt: 0, tip: 1, mass: 0.4, ...m, baked: bakeAO(b.bake(), { cells: 90, strength: 0.85 }) };
@@ -297,4 +310,3 @@ export function buildShield(id: ShieldId): ShieldModel {
   m.baked = bakeAO(b.bake(), { cells: 80, strength: 0.85 });
   return m;
 }
-export const _w = [sat];

@@ -9,18 +9,18 @@ import { CAST } from '../core/mirror';
 import { BODY_DEPTH, Rigid } from '../core/rigid';
 import { visibleY } from '../world/ground';
 import { Animator, fallTime } from './animator';
-import { Body, GAIT, type Gait } from './body';
+import { Body, GAIT, type Gait, type Hands } from './body';
 import { Cloth, type ClothWorld, mulAffine } from './cloth';
 import { type ArmKit, type Kit, type Kits, kitKey } from './kits';
-import { C, type Key, type Style, makeStyle, phaseOf } from './pose';
+import { C, CONTACT, type Key, type Style, makeStyle } from './pose';
 import { B, type Rig } from './rig';
 
 // ---- who holds what, and how
 
 interface Hold { fam: Style['fam']; mass: number; two: boolean }
 const HOLD: Partial<Record<ArmId, Hold>> = {
-  espada: { fam: 'sword', mass: 0.35, two: false }, espadao: { fam: 'sword', mass: 1, two: true }, lamina: { fam: 'sword', mass: 0.12, two: false }, lanca: { fam: 'pole', mass: 0.4, two: true }, martelo: { fam: 'maul', mass: 0.85, two: true }, foice: { fam: 'scythe', mass: 0.55, two: true },
-  castical: { fam: 'maul', mass: 0.5, two: false }, partasana: { fam: 'pole', mass: 0.6, two: true }, arco: { fam: 'bow', mass: 0.3, two: false }, maco: { fam: 'maul', mass: 1, two: true }, pa: { fam: 'maul', mass: 0.95, two: true }, foice_ines: { fam: 'scythe', mass: 0.6, two: true }, badalo_rei: { fam: 'maul', mass: 1, two: true },
+  espada: { fam: 'sword', mass: 0.35, two: false }, espadao: { fam: 'sword', mass: 1, two: true }, lamina: { fam: 'sword', mass: 0.12, two: false }, lanca: { fam: 'pole', mass: 0.4, two: true }, martelo: { fam: 'maul', mass: 0.85, two: true }, foice: { fam: 'crook', mass: 0.55, two: true },
+  castical: { fam: 'maul', mass: 0.5, two: false }, partasana: { fam: 'pole', mass: 0.6, two: true }, arco: { fam: 'bow', mass: 0.3, two: false }, maco: { fam: 'maul', mass: 1, two: true }, pa: { fam: 'maul', mass: 0.95, two: true }, foice_ines: { fam: 'crook', mass: 0.6, two: true }, badalo_rei: { fam: 'maul', mass: 1, two: true },
 };
 interface Look { arm: ArmId | null; post: Key; gait: Gait; rim: [number, number, number]; /** share of the fill light */ key?: number; candle?: [number, number, number] }
 const LOOK: Record<ActorKind, Look> = {
@@ -118,8 +118,8 @@ class BowString {
 
 export interface ViewCtx { scene: Scene; kits: Kits; G: Globals; q: Quality; time: number; dt: number; alpha: number; air: { x: number; z: number; t: number }; /** upgrade level of the player's weapon */ level: number }
 
-const capL = new Float32Array(28), capB = new Float32Array(14);
-const cw: ClothWorld = { air: { x: 0, z: 0, t: 0 }, floor: 0, legs: capL, body: capB, backX: 0, backZ: 1, midX: 0, midZ: 0, u: 1 };
+const capL = new Float32Array(28), capB = new Float32Array(14), capA = new Float32Array(14);
+const cw: ClothWorld = { air: { x: 0, z: 0, t: 0 }, floor: 0, legs: capL, body: capB, arms: capA, backX: 0, backZ: 1, midX: 0, midZ: 0, u: 1 };
 const rigid = (geo: BufferGeometry, mat: UberMaterial, ghost: boolean, order: number): Mesh => { const m = new Rigid(geo, mat); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = !ghost; m.renderOrder = order; return m; };
 /** What the player holds, with the light twin that throws its shadow. */
 interface Held { mesh: Mesh; cast: Mesh | null; hi: BufferGeometry; lo: BufferGeometry }
@@ -136,7 +136,7 @@ export class ActorView {
   /** a foot touched down at this spot this frame */
   stepped = false; readonly stepAt = new Vector3(); speed = 0;
   /** 0 near, 1 lost in the distance */
-  fade = 0; gone = 0; readonly u: number; visible = true; readonly height: number; private dieT = -1;
+  fade = 0; gone = 0; readonly u: number; visible = true; readonly height: number; private dieT = -1; private sting = 9; private hitWas = 99;
 
   constructor(readonly id: number, readonly kind: ActorKind, a: Actor, private readonly x: ViewCtx) {
     this.look = LOOK[kind]; this.ghost = kind === 'echo';
@@ -180,8 +180,10 @@ export class ActorView {
     const id = this.armId, h = id ? HOLD[id] : undefined, sh = a.shield && !a.twoHand ? (a.shield === 'broquel' ? 1 : 2) : 0;
     this.styleKey = `${id}/${sh}/${a.twoHand}`;
     if (!h) return makeStyle('none', 0.2, false, sh, 0.4, this.look.post);
-    return makeStyle(h.fam, h.mass, !sh && h.fam !== 'bow' && (h.two || a.twoHand), sh, (this.arm?.tip ?? 1) / this.u, this.look.post);
+    return makeStyle(h.fam, h.mass, !sh && h.fam !== 'bow' && (h.two || a.twoHand), sh, (this.arm?.tip ?? 1) / this.u, this.look.post, clamp(Math.atan2(this.rig.joint[B.CHEST][1] + this.rig.d.shY - 0.25 * this.u - 1.2, (this.arm?.tip ?? 1) + this.slack(sh > 0) + 0.25 * this.u) * 57.3, 0, 30));
   }
+  /** How much of the weapon can run out through the hands before they come to its end. */
+  private slack(one: boolean): number { const a = this.arm; return !a || this.bow ? 0 : Math.max(0, -a.butt - (a.grip2 > 0 ? 0.12 : 0.28) * this.u) * (one ? 0.6 : 1); }
 
   update(a: Actor, fight: boolean, fight2: ActorView | null): void {
     const x = this.x, { dt, alpha, time } = x, A = a.action, boss = this.skins.size > 0 && /\d$/.test(this.key);
@@ -209,8 +211,11 @@ export class ActorView {
     this.vyaw = A.kind === 'dodge' ? dampAngle(this.vyaw, want, 30, dt) : dampAngle(this.vyaw, want, 40, dt); this.yaw = this.vyaw;
     this.hip = dampAngle(this.hip, hip, 9, dt); const hd = this.hip / DEG;
     if (Math.abs(hd) > 0.05) { pose[C.HA] -= hd; pose[C.BA] -= hd; pose[C.LA] -= hd; pose[C.SA] -= hd; pose[C.HD] -= hd; pose[C.TW] -= hd; }
-    const offGrip = !!this.bow || (sh > 0);
-    this.body.update(pose, this.pos.x, this.pos.y, this.pos.z, this.vyaw + this.hip, this.vel.x, this.vel.z, dt, time, this.ground, OPT(gaited, A.kind === 'attack' || A.kind === 'dodge' || A.kind === 'stagger' ? 1 : 0.3, this.arm?.grip2 ?? 0, this.arm && !this.bow ? this.arm.tip : 0, offGrip, 0));
+    // a long weapon is let out through the hands, so that it strikes where the blow counts
+    const arm = this.bow ? null : this.arm, m = A.kind === 'attack' ? A.move : null, ph = this.anim.phase, cut = m && m.anim !== 'cast' && m.anim !== 'shoot' && m.anim !== 'riposte' ? smooth(m.anim === 'charge' ? 0.78 : 0.87, CONTACT[m.anim] ?? 1, ph) * (1 - smooth(2.1, 2.55, ph)) : 0;
+    hands.gaited = gaited; hands.hurry = A.kind === 'attack' || A.kind === 'dodge' || A.kind === 'stagger' ? 1 : 0.3; hands.grip2 = this.arm?.grip2 ?? 0; hands.tip = arm?.tip ?? 0; hands.butt = arm?.butt ?? 0; hands.offGrip = !!this.bow || sh > 0;
+    hands.end = arm ? arm.end : NOWHERE; hands.reach = cut > 0 ? m!.range - 0.05 : 0; hands.slack = cut > 0 ? this.slack(sh > 0) : 0; hands.out = cut;
+    this.body.update(pose, this.pos.x, this.pos.y, this.pos.z, this.vyaw + this.hip, this.vel.x, this.vel.z, dt, time, this.ground, hands);
     this.stepped = this.body.landed >= 0 && !this.look.gait.glide; if (this.stepped) { const f = this.body.feet[this.body.landed]; this.stepAt.set(f.x, f.y, f.z); }
     for (let i = 0; i < B.N; i++) this.skinM[i].multiplyMatrices(this.body.world[i], this.rig.inv[i]);
     // hide what is off screen, but keep cloth moving
@@ -230,7 +235,7 @@ export class ActorView {
       o[i] = p[12]; o[i + 1] = p[13]; o[i + 2] = p[14]; o[i + 3] = bx; o[i + 4] = by; o[i + 5] = bz; o[i + 6] = r;
     };
     cap(capL, 0, W[B.THIGH_R], W[B.SHIN_R], 0.088 * u * k); cap(capL, 7, W[B.THIGH_L], W[B.SHIN_L], 0.088 * u * k); cap(capL, 14, W[B.SHIN_R], W[B.FOOT_R], 0.074 * u * k); cap(capL, 21, W[B.SHIN_L], W[B.FOOT_L], 0.074 * u * k);
-    cap(capB, 0, W[B.PELVIS], W[B.CHEST], 0.15 * u * k); cap(capB, 7, W[B.CHEST], W[B.NECK], 0.14 * u * k);
+    cap(capB, 0, W[B.PELVIS], W[B.CHEST], 0.15 * u * k); cap(capB, 7, W[B.CHEST], W[B.NECK], 0.14 * u * k); cap(capA, 0, W[B.ARM_R], W[B.FORE_R], 0.075 * u); cap(capA, 7, W[B.ARM_L], W[B.FORE_L], 0.075 * u);
     const e = W[B.CHEST].elements, l = Math.hypot(e[8], e[10]) || 1, p = W[B.PELVIS].elements;
     cw.backX = e[8] / l; cw.backZ = e[10] / l; cw.midX = p[12]; cw.midZ = p[14]; cw.floor = this.pos.y; cw.u = u; cw.air = this.x.air;
   }
@@ -240,8 +245,10 @@ export class ActorView {
     const b = this.body, A = a.action, vis = this.visible; this.cutting = 0; void two;
     if (this.armMesh && this.arm) {
       this.put(this.armMesh, b.weapon); this.armMesh.visible = vis;
-      const m = A.move, ph = m && A.kind === 'attack' ? phaseOf(m, t) : 0;
-      if (m && ph > 0.92 && ph < 2.12 && m.anim !== 'cast' && m.anim !== 'shoot') { this.cutting = smooth(0.92, 1.04, ph) * (1 - smooth(1.9, 2.12, ph)); this.heavy = m.poise >= 45; const tr = this.arm.trail; this.edgeA.set(0, tr[0], tr[1]).applyMatrix4(b.weapon); this.edgeB.set(0, tr[2], tr[3]).applyMatrix4(b.weapon); }
+      const m = A.move, ph = m && A.kind === 'attack' ? this.anim.phase : 0;
+      if (m && ph > 0.92 && ph < 2.12 && m.anim !== 'cast' && m.anim !== 'shoot') { this.cutting = smooth(0.92, 1.04, ph) * (1 - smooth(1.9, 2.12, ph)); this.heavy = m.poise >= 45; const tr = this.arm.trail; this.edgeA.set(0, tr[0], tr[1]).applyMatrix4(b.weapon); this.edgeB.set(0, tr[2], tr[3]).applyMatrix4(b.weapon);
+        // the smear goes on past the tip, to where the blow still counts
+        v1.set(this.pos.x, this.pos.y + 1.25 * this.u, this.pos.z); v2.subVectors(this.edgeB, v1); const d = v2.length() || 1; this.edgeB.addScaledVector(v2, clamp((m.anim === 'riposte' ? 0 : m.range) - d, 0.1, 0.55 * Math.sqrt(this.u)) / d); }
     }
     if (this.shieldMesh) {
       const drinking = A.kind === 'heal' && a.shield === 'escudo_torre';
@@ -257,7 +264,7 @@ export class ActorView {
       const tip = smooth(0.24, 0.42, t / A.dur) * (1 - smooth(0.68, 0.84, t / A.dur)); mA.makeRotationX(-tip * 1.5); mR.multiplyMatrices(b.off, mA); mR.copyPosition(b.off); this.put(this.flask, mR); } }
     if (this.bow && this.string && this.arrow) {
       this.put(this.bow, b.off); this.bow.visible = this.string.mesh.visible = vis;
-      const m = A.move, ph = m && A.kind === 'attack' ? phaseOf(m, t) : 0, shoot = m?.anim === 'shoot', nocked = shoot && ph > 0.38 && ph < 1.0, stab = m?.anim === 'slashR' && ph < 2.8;
+      const m = A.move, ph = m && A.kind === 'attack' ? this.anim.phase : 0, shoot = m?.anim === 'shoot', nocked = shoot && ph > 0.38 && ph < 1.0, stab = m?.anim === 'slashR' && ph < 2.8;
       if (nocked) {
         v2.copy(b.grip); // fingers on the nock
         this.string.set(b.off, v2); v3.subVectors(b.offPos, v2).normalize(); q1.setFromUnitVectors(ax.y, v3); mA.compose(v2, q1, one); this.put(this.arrow, mA);
@@ -270,8 +277,9 @@ export class ActorView {
   /** Flash, dissolve, upgrade sheen. */
   private surface(a: Actor, t: number): void {
     const u = this.mat.u, w = this.matW.u, A = a.action, player = a.kind === 'player';
-    const fl = a.hitT < 0.2 ? Math.exp(-a.hitT * 26) : 0; u.uFlash.value.w = fl; w.uFlash.value.w = 0;
-    if (player) u.uFlash.value.set(1, 0.42, 0.3, fl); else u.uFlash.value.set(1, 0.93, 0.8, fl);
+    // the flash of a blow is over in real time, even while the game holds its breath
+    if (a.hitT < this.hitWas - 0.01 && a.hitT < 0.1) this.sting = 0; else this.sting += this.x.dt; this.hitWas = a.hitT;
+    const fl = this.sting < 0.09 ? Math.exp(-this.sting * 34) : 0; if (player) u.uFlash.value.set(0.62, 0.22, 0.15, fl); else u.uFlash.value.set(0.74, 0.66, 0.54, fl); w.uFlash.value.w = 0;
     let d = 0;
     if (A.kind === 'dead') {
       this.dieT = t; const f = fallTime(this.u), start = player ? 1.5 : f * 0.92, len = player ? 1.4 : this.u > 1.6 ? 1.5 : 1.35; d = sat((t - start) / len); if (this.ghost) d = sat(t / 0.9);
@@ -294,5 +302,5 @@ export class ActorView {
     this.string?.dispose(); this.mat.dispose(); this.matW.dispose();
   }
 }
-const opt = { gaited: false, hurry: 0, grip2: 0, tip: 0, offGrip: false, aimUp: 0 };
-const OPT = (gaited: boolean, hurry: number, grip2: number, tip: number, offGrip: boolean, aimUp: number): typeof opt => { opt.gaited = gaited; opt.hurry = hurry; opt.grip2 = grip2; opt.tip = tip; opt.offGrip = offGrip; opt.aimUp = aimUp; return opt; };
+const NOWHERE: readonly [number, number] = [0, 0];
+const hands: Hands = { gaited: false, hurry: 0, grip2: 0, tip: 0, butt: 0, end: NOWHERE, offGrip: false, reach: 0, slack: 0, out: 0 };

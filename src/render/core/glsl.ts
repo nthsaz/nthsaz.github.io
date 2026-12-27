@@ -36,6 +36,13 @@ vec4 finish( vec4 c ) {
   #endif
   return c;
 }
+/** The same for light and dust laid over a picture that is already finished. Their colour comes multiplied by how much they cover; a little light adds little, as it would have before the curve. */
+vec4 overlay( vec4 c ) {
+  #ifdef TONE_MAPPING
+  c.rgb = max( 1.0 - exp( c.rgb * ( toneMappingExposure * - 1.7 ) ), finish( vec4( c.rgb / max( c.a, 0.02 ), 1.0 ) ).rgb * c.a );
+  #endif
+  return c;
+}
 /** Last step of every colour. The order of the arguments matters: max( 0, NaN ) and min( 64, NaN ) both give the first one. */
 vec3 sane( vec3 c ) { return min( vec3( 64.0 ), max( vec3( 0.0 ), c ) ); }
 `;

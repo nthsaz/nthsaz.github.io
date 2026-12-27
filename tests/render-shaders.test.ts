@@ -10,6 +10,24 @@ const glsl = (src: string): string[] => (src.match(/`(?:[^`\\]|\\.)*`/gs) ?? [])
 /** `pow` is allowed only on a base that is clamped on the spot. */
 const bare = /(^|[^A-Za-z0-9_.])(smoothstep\(|normalize\(|atan\([^()]*,|inversesqrt\(|pow\((?! max\( vec3\( 1e-6 \)))/;
 
+/** Reads that work out their mip level or slope by themselves in a place where the pixels next door may have gone another way: inside a branch or a loop, or after a way out. */
+function stray(code: string): string[] {
+  const src = code.replace(/^\s*#.*$/gm, ''), out: string[] = [], forks: boolean[] = []; let start = 0, parens = 0, parted = false;
+  const guarded = (end: number): boolean => {
+    const s = src.slice(start, end).trimStart(); if (/^else\b/.test(s)) return true; if (!/^(?:if|for|while)\s*\(/.test(s)) return false;
+    let p = 0; for (let i = s.indexOf('('); i < s.length; i++) { if (s[i] === '(') p++; else if (s[i] === ')' && --p === 0) return true; } return false;
+  };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(') { parens++; if (forks.length && /\b(?:texture|texture2D|noiseTex|dFdx|dFdy|fwidth)\s*\($/.test(src.slice(Math.max(0, i - 14), i + 1)) && (parted || forks.some(Boolean) || guarded(i))) out.push(src.slice(start, i + 40).trim()); }
+    else if (c === ')') parens--;
+    else if (c === '{') { forks.push(guarded(i)); start = i + 1; }
+    else if (c === '}') { forks.pop(); if (!forks.length) parted = false; start = i + 1; }
+    else if (c === ';' && !parens) { if (/\b(?:return|discard)\b/.test(src.slice(start, i)) && (forks.some(Boolean) || guarded(i))) parted = true; start = i + 1; }
+  }
+  return out;
+}
+
 describe('shaders do not lean on what GLSL leaves undefined', () => {
   const all = Object.entries(SRC).filter(([f]) => !f.endsWith('glsl.ts')).map(([f, src]) => [f.replace('../src/render/', ''), glsl(src)] as const).filter(([, g]) => g.length);
 
@@ -22,6 +40,12 @@ describe('shaders do not lean on what GLSL leaves undefined', () => {
 
   it.each(all)('%s: no constant arrays, which some phone drivers cannot index', (_name, parts) => {
     for (const t of parts) expect(t).not.toMatch(/\b(?:vec[234]|ivec[234]|mat[234]|float|int)\s*\[\s*\d*\s*\]\s*\(/);
+  });
+
+  it.each(all)('%s: no automatic mip levels or slopes where neighbouring pixels may part', (_name, parts) => { for (const t of parts) expect(stray(t)).toEqual([]); });
+  it('would notice one', () => {
+    const f = (body: string): number => stray(`void main() { ${body} }`).length;
+    expect([f('vec4 a = noiseTex( p ); { float b = fwidth( q ); }'), f('if ( noiseTex( p ).r > 0.5 ) a = 1.0;'), f('if ( k > 1 ) a = noiseTex( p );'), f('for ( int i = 0; i < 5; i ++ ) { a += texture( t, p ); }'), f('if ( a < 0.1 ) discard; b = texture2D( t, p );'), f('if ( k ) { a = 1.0; } else a = dFdx( p );')]).toEqual([0, 0, 1, 1, 1, 1]);
   });
 
   it.each(all)('%s: every colour written to the picture is finite and never negative', (_name, parts) => {

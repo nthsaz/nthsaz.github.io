@@ -1,5 +1,5 @@
 import type { AttackMove } from '../../shared/types';
-import { easeInOut, lerp, sat } from '../core/math';
+import { clamp, easeInOut, lerp, sat } from '../core/math';
 
 /** Pose channels. Angles in degrees, lengths in body units (1 = a 1.8 m person), everything relative to the actor's facing.
  *  Azimuth 0 = ahead, positive = left, never wrapped, so an arm always travels round the front of the body. */
@@ -38,9 +38,11 @@ export interface Style {
   /** both hands on the weapon in combat */
   two: boolean; shield: 0 | 1 | 2;
   /** weapon family changes a few keys */
-  fam: 'sword' | 'pole' | 'scythe' | 'maul' | 'bow' | 'none';
+  fam: 'sword' | 'pole' | 'crook' | 'maul' | 'bow' | 'none';
   /** shaft length in body units, to keep tips out of the floor */
   len: number;
+  /** how far down a tall one points to strike somebody of ordinary height, degrees */
+  aim: number;
 }
 export function key(base: Pose, k: Key): Pose { const p = base.slice(); for (const n of NAMES) if (k[n] !== undefined) p[C[n]] = k[n]!; return p; }
 export const REST_KEY: Key = {
@@ -69,13 +71,24 @@ export function phaseOf(m: AttackMove, t: number): number {
   return 2 + sat((t - m.windup - m.active) / m.recovery);
 }
 
+/** Where in its track each blow meets its target. */
+export const CONTACT: Partial<Record<AttackMove['anim'], number>> = { slashR: 1.42, slashL: 1.42, sweep: 1.42, overhead: 1.62, slam: 1.92, leap: 1.9, thrust: 1.5, riposte: 1.45, spin: 1.15, cast: 1.1 };
+/** Which moment of the track is shown at phase `p`. Blows land from the first instant of the active phase, and that is where the game holds its breath,
+ *  so the weapon falls during the last of the windup and is on its target right then. One that may still be held back stays up until it is let go. */
+export function shown(m: AttackMove, p: number, mass: number, held: boolean): number {
+  const c = CONTACT[m.anim], top = 0.87; if (!c || p >= 2) return p;
+  if (p >= 1) return c + (2 - c) * (1 - Math.pow(2 - p, 1.5)); if (held) return p;
+  const a = 1 - clamp((0.06 + 0.1 * mass) / m.windup, 0.12, 0.45); if (p < a) return (p / a) * top;
+  const up = (1 - top) * m.windup, s = ((p - a) / (1 - a)) * (up + (c - 1) * m.active); return s < up ? top + s / m.windup : 1 + (s - up) / m.active;
+}
+
 const D = 180 / Math.PI;
 /** Direction of a horizontal cut by move: +1 right to left. Combos alternate even when both halves share an animation. */
 const CUT: Record<string, 1 | -1> = { f2: -1, f3: 1, lh: -1, fr: 1, gr: 1, s3: 1, l4: 1 };
 
 /** Builds the keyed track for one attack in one style. Cached by the caller. */
 export function attackTrack(m: AttackMove, s: Style): Track {
-  const G = s.ready, w = s.mass, two = s.two ? 1 : 0, half = Math.min(m.arc * D * 0.5, 100), pole = s.fam === 'pole', scy = s.fam === 'scythe';
+  const G = s.ready, w = s.mass, two = s.two ? 1 : 0, half = Math.min(m.arc * D * 0.5, 100), pole = s.fam === 'pole', crook = s.fam === 'crook', aim = s.aim;
   const K = (k: Key, from: Pose = G): Pose => key(from, { TWO: two, GAIT: 0, HE: 0, LE: 0, ...k });
   const L = (o: number, h: number): number => lerp(o, h, w);
   const seq = (...r: [number, Pose, Ease][]): Track => ({ t: r.map(q => q[0]), k: r.map(q => q[1]), e: r.map(q => q[2]) });
@@ -84,54 +97,54 @@ export function attackTrack(m: AttackMove, s: Style): Track {
   const home = (t: number): [number, Pose, Ease] => [t, G, 'soft'];
   switch (m.anim) {
     case 'slashR': case 'slashL': case 'sweep': {
-      const d = m.anim === 'slashL' ? -1 : m.anim === 'sweep' ? CUT[m.id] ?? 1 : 1, wide = m.anim === 'sweep' ? 1 : 0, roll = d > 0 ? 0 : 180;
+      const d = m.anim === 'slashL' ? -1 : m.anim === 'sweep' ? CUT[m.id] ?? 1 : 1, wide = m.anim === 'sweep' ? 1 : 0, slant = crook ? 38 : 0, roll = d > 0 ? -slant : 180 + slant; // a crook is held aslant, or nobody would see its curl
       // a cut falls from the shoulder it started on; sweeps stay level and low
-      const hi = wide ? L(8, 2) : L(34, 30), lo = wide ? -7 : -12, back = wide ? 172 : 158, reachS = scy ? 0.42 : reach;
+      const hi = wide ? L(8, 2) : L(34, 30), lo = wide ? -7 : -12, back = crook ? 122 : wide ? 172 : 158, up = crook ? 40 : hi, held = crook ? (d > 0 ? -66 : 246) : roll, down = aim * (wide ? 0.55 : 1.25), reachS = crook ? 0.5 : reach;
       const x = (a: number) => d * a;
       return seq(
         [0, G, 'lin'],
-        [L(0.62, 0.56), K({ HA: x(d > 0 ? -(two ? 62 : 104) : -(two ? 50 : 78)), HR: two ? 0.3 : d > 0 ? 0.44 : 0.36, HY: wide ? -0.24 : L(0.04, 0.1), BA: x(-back), BE: hi + (scy ? 6 : 0), BR: roll, TW: x(-L(36, 58)), LN: L(2, -3), RL: x(-4), PX: x(-0.03), PY: -L(0.05, 0.12), PZ: L(0.04, 0.09), RX: d > 0 ? 0.16 : 0.13, RZ: d > 0 ? 0.2 : -0.12, LX: -0.14, LZ: d > 0 ? -0.12 : 0.17, HD: 0, ...sh }), 'io'],
-        [0.86, K({ HA: x(d > 0 ? -(two ? 66 : 110) : -(two ? 54 : 84)), HR: two ? 0.29 : d > 0 ? 0.43 : 0.35, HY: wide ? -0.25 : L(0.05, 0.13), BA: x(-back - L(4, 10)), BE: hi + 3, BR: roll, TW: x(-L(40, 66)), LN: L(2, -5), RL: x(-5), PX: x(-0.03), PY: -L(0.055, 0.14), PZ: L(0.045, 0.11), RX: d > 0 ? 0.16 : 0.13, RZ: d > 0 ? 0.2 : -0.12, LX: -0.14, LZ: d > 0 ? -0.12 : 0.17, ...sh }), 'soft'],
-        [1, K({ HA: x(d > 0 ? -(two ? 52 : 86) : -(two ? 40 : 62)), HR: two ? 0.36 : 0.45, HY: wide ? -0.24 : 0.04, BA: x(-half - L(26, 34)), BE: hi * 0.8, BR: roll, TW: x(-L(26, 40)), LN: L(6, 8), RL: 0, PX: 0, PY: -L(0.07, 0.15), PZ: -0.02, RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.18 : -0.26, LX: -0.13, LZ: d > 0 ? -0.28 : 0.18, ...sh }), 'in'],
-        [1.42, K({ HA: x(-4), HR: reachS + (wide ? 0.02 : 0), HY: wide ? -0.24 : -0.12, BA: x(-half * 0.16 - L(4, 12)), BE: lerp(hi, lo, 0.62), BR: roll, TW: x(L(8, 4)), LN: L(12, 18), RL: x(3), PY: -L(0.09, 0.17), PZ: -L(0.06, 0.1), RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.18 : -0.28, LX: -0.13, LZ: d > 0 ? -0.3 : 0.2, ...sh, LA: 95, LR: 0.42, LY: -0.34 }), 'lin'],
-        [2, K({ HA: x(two ? 46 : 58), HR: reachS - 0.06, HY: wide ? -0.24 : -0.27, BA: x(half + L(22, 14)), BE: lo, BR: roll, TW: x(L(30, 40)), LN: L(11, 17), RL: x(5), PY: -L(0.08, 0.16), PZ: -L(0.06, 0.09), RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.18 : -0.28, LX: -0.13, LZ: d > 0 ? -0.3 : 0.2, ...sh, LA: 112, LR: 0.42, LY: -0.4 }), 'lin'],
-        [L(2.16, 2.24), K({ HA: x(two ? 62 : 82), HR: reachS - 0.12, HY: wide ? -0.24 : -0.32, BA: x(half + L(66, 72)), BE: lo - L(3, 10), BR: roll, TW: x(L(40, 58)), LN: L(9, 15), RL: x(6), PX: x(0.02), PY: -L(0.07, 0.17), PZ: -L(0.05, 0.05), RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.16 : -0.26, LX: -0.13, LZ: d > 0 ? -0.28 : 0.18, ...sh, LA: 118, LR: 0.4, LY: -0.42 }), 'out'],
-        [L(2.42, 2.56), K({ HA: x(two ? 58 : 76), HR: reachS - 0.13, HY: wide ? -0.26 : -0.36, BA: x(half + L(60, 66)), BE: lo - L(6, 14), BR: roll, TW: x(L(33, 48)), LN: L(8, 13), RL: x(4), PY: -L(0.06, 0.14), PZ: -0.03, RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.14 : -0.22, LX: -0.13, LZ: d > 0 ? -0.24 : 0.14, ...sh }), 'soft'],
+        [L(0.62, 0.56), K({ HA: x(d > 0 ? -(two ? 62 : 104) : -(two ? 50 : 78)), HR: two ? 0.3 : d > 0 ? 0.44 : 0.36, HY: wide ? -0.24 : L(0.04, 0.1), BA: x(-back), BE: up, BR: held, TW: x(-L(36, 58)), LN: L(2, -3), RL: x(-4), PX: x(-0.03), PY: -L(0.05, 0.12), PZ: L(0.04, 0.09), RX: d > 0 ? 0.16 : 0.13, RZ: d > 0 ? 0.2 : -0.12, LX: -0.14, LZ: d > 0 ? -0.12 : 0.17, HD: 0, ...sh }), 'io'],
+        [0.86, K({ HA: x(d > 0 ? -(two ? 66 : 110) : -(two ? 54 : 84)), HR: two ? 0.29 : d > 0 ? 0.43 : 0.35, HY: wide ? -0.25 : L(0.05, 0.13), BA: x(-back - L(4, 10)), BE: up + 3, BR: held, TW: x(-L(40, 66)), LN: L(2, -5), RL: x(-5), PX: x(-0.03), PY: -L(0.055, 0.14), PZ: L(0.045, 0.11), RX: d > 0 ? 0.16 : 0.13, RZ: d > 0 ? 0.2 : -0.12, LX: -0.14, LZ: d > 0 ? -0.12 : 0.17, ...sh }), 'soft'],
+        [1, K({ HA: x(d > 0 ? -(two ? 52 : 86) : -(two ? 40 : 62)), HR: two ? 0.36 : 0.45, HY: wide ? -0.24 : 0.04, BA: x(-half - L(26, 34)), BE: hi * 0.8 - down * 0.3, BR: roll, TW: x(-L(26, 40)), LN: L(7, 9), RL: 0, PX: 0, PY: -L(0.09, 0.16), PZ: -0.07, RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.2 : -0.38, LX: -0.13, LZ: d > 0 ? -0.4 : 0.22, ...sh }), 'in'],
+        [1.42, K({ HA: x(-4), HR: reachS + (wide ? 0.02 : 0), HY: wide ? -0.24 : -0.12, BA: x(-half * 0.16 - L(4, 12)), BE: lerp(hi, lo, 0.62) - down, BR: roll, TW: x(L(8, 4)), LN: L(16, 21), RL: x(3), PY: -L(0.125, 0.19), PZ: -L(0.16, 0.19), RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.22 : -0.4, LX: -0.13, LZ: d > 0 ? -0.42 : 0.24, ...sh, LA: 95, LR: 0.42, LY: -0.34 }), 'lin'],
+        [2, K({ HA: x(two ? 46 : 58), HR: reachS - 0.06, HY: wide ? -0.24 : -0.27, BA: x(half + L(22, 14)), BE: lo - down * 0.9, BR: roll, TW: x(L(30, 40)), LN: L(15, 20), RL: x(5), PY: -L(0.12, 0.185), PZ: -L(0.16, 0.18), RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.22 : -0.4, LX: -0.13, LZ: d > 0 ? -0.42 : 0.24, ...sh, LA: 112, LR: 0.42, LY: -0.4 }), 'lin'],
+        [L(2.16, 2.24), K({ HA: x(two ? 62 : 82), HR: reachS - 0.12, HY: wide ? -0.24 : -0.32, BA: x(half + L(66, 72)), BE: lo - L(3, 10) - down * 0.5, BR: roll, TW: x(L(40, 58)), LN: L(9, 15), RL: x(6), PX: x(0.02), PY: -L(0.1, 0.185), PZ: -L(0.13, 0.14), RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.21 : -0.39, LX: -0.13, LZ: d > 0 ? -0.41 : 0.23, ...sh, LA: 118, LR: 0.4, LY: -0.42 }), 'out'],
+        [L(2.42, 2.56), K({ HA: x(two ? 58 : 76), HR: reachS - 0.13, HY: wide ? -0.26 : -0.36, BA: x(half + L(60, 66)), BE: lo - L(6, 14) - down * 0.3, BR: roll, TW: x(L(33, 48)), LN: L(8, 13), RL: x(4), PY: -L(0.08, 0.15), PZ: -0.09, RX: d > 0 ? 0.15 : 0.12, RZ: d > 0 ? 0.18 : -0.33, LX: -0.13, LZ: d > 0 ? -0.35 : 0.19, ...sh }), 'soft'],
         home(3));
     }
     case 'overhead': case 'slam': case 'leap': {
-      const slam = m.anim === 'slam', leap = m.anim === 'leap', deep = slam || leap ? 1 : 0, gx = scy ? 0 : pole ? 4 : 0;
+      const slam = m.anim === 'slam', leap = m.anim === 'leap', deep = slam || leap ? 1 : 0, gx = crook ? 0 : pole ? 4 : 0;
       const up = K({ HA: -14, HR: 0.16, HY: L(0.36, 0.33), HE: 20, BA: gx, BE: L(142, 152), BR: -90, TW: -L(16, 9), LN: -L(9, 15), PY: L(0.0, 0.02), PZ: L(0.05, 0.09), RX: 0.15, RZ: 0.2, LX: -0.13, LZ: -0.13, HP: 6, ...(two ? {} : { LA: 22, LR: 0.44, LY: s.shield ? -0.2 : 0.02, SA: 10 }) });
       const raise = K({ HA: -60, HR: 0.36, HY: -0.3, BA: -30, BE: 62, BR: -90, TW: -24, LN: 9, PY: -L(0.09, 0.16), PZ: 0.03, RX: 0.15, RZ: 0.16, LX: -0.13, LZ: -0.1 });
       const hold = key(up, { BE: L(148, 160), LN: -L(12, 20), PY: L(0.012, 0.035), HY: L(0.37, 0.35), PZ: L(0.06, 0.11) });
-      const front = { RX: 0.14, RZ: 0.24, LX: -0.13, LZ: -0.3 };
+      const front = { RX: 0.14, RZ: 0.25, LX: -0.13, LZ: -0.42 };
       const crouch = K({ HA: -72, HR: 0.36, HY: -0.24, BA: -120, BE: 10, BR: -90, TW: -30, LN: 24, PY: -0.26, PZ: 0.02, RX: 0.16, RZ: 0.18, LX: -0.14, LZ: -0.16, HP: -14 });
-      const s1 = K({ HA: -10, HR: 0.3, HY: 0.38, HE: 14, BA: 0, BE: 98, BR: -90, TW: -4, LN: 2, PY: -0.02, PZ: -0.03, ...front, ...(two ? {} : { LA: 40, LR: 0.42, LY: -0.16, SA: 20 }) });
-      const s2 = K({ HA: -6, HR: 0.56, HY: 0.04, BA: 0, BE: 30, BR: -90, TW: 5, LN: 20 + deep * 6, PY: -0.1 - deep * 0.05, PZ: -0.08, ...front, ...(two ? {} : { LA: 70, LR: 0.4, LY: -0.28 }) });
+      const s1 = K({ HA: -10, HR: 0.3, HY: 0.38, HE: 14, BA: 0, BE: 98, BR: -90, TW: -4, LN: 3, PY: -0.04, PZ: -0.08, ...front, ...(two ? {} : { LA: 40, LR: 0.42, LY: -0.16, SA: 20 }) });
+      const s2 = K({ HA: -6, HR: 0.56, HY: 0.04, BA: 0, BE: 30 - aim * 1.3, BR: -90, TW: 5, LN: 21 + deep * 6, PY: -0.12 - deep * 0.05, PZ: -0.17, ...front, ...(two ? {} : { LA: 70, LR: 0.4, LY: -0.28 }) });
       const tip = -lerp(20, 30, sat(deep * 0.5 + w * 0.5));
-      const s3 = K({ HA: -5, HR: 0.5, HY: -0.34 - deep * 0.06, BA: 0, BE: tip, BR: -90, TW: 10, LN: 31 + deep * 9, PY: -0.15 - deep * 0.12, PZ: -0.1, ...front, HP: 16, ...(two ? {} : { LA: 92, LR: 0.4, LY: -0.36 }) });
+      const s3 = K({ HA: -5, HR: 0.5, HY: -0.34 - deep * 0.06, BA: 0, BE: tip, BR: -90, TW: 10, LN: 31 + deep * 9, PY: -0.17 - deep * 0.11, PZ: -0.18, ...front, HP: 16, ...(two ? {} : { LA: 92, LR: 0.4, LY: -0.36 }) });
       const s4 = key(s3, { BE: tip + L(4, 7), HY: -0.33 - deep * 0.05, LN: 28 + deep * 9 }), s5 = key(s3, { BE: tip - 2, HY: -0.37 - deep * 0.06, LN: 29 + deep * 8 });
       if (leap) return seq([0, G, 'lin'], [0.42, crouch, 'io'], [0.5, crouch, 'lin'], [0.72, key(up, { LIFT: L(0.85, 0.62), LOCK: 0, RX: 0.13, RZ: 0.2, LX: -0.13, LZ: -0.16, PY: 0 }), 'out'], [0.88, key(hold, { LIFT: L(0.72, 0.55), LOCK: 0, RX: 0.13, RZ: 0.24, LX: -0.13, LZ: -0.2 }), 'soft'], [1, key(s1, { LIFT: 0.2, LOCK: 0.4 }), 'in'], [1.45, s2, 'lin'], [2, s3, 'lin'], [2.1, s4, 'out'], [2.45, s5, 'soft'], home(3));
       return seq([0, G, 'lin'], [0.24, raise, 'soft'], [L(0.62, 0.6), up, 'io'], [0.88, hold, 'soft'], [1, s1, 'in'], [1.45, s2, 'lin'], [2, s3, 'lin'], [L(2.09, 2.12), s4, 'out'], [L(2.36, 2.55), s5, 'soft'], home(3));
     }
     case 'thrust': case 'riposte': {
-      const rip = m.anim === 'riposte', slide = pole || scy;
+      const rip = m.anim === 'riposte', slide = pole || crook;
       const pull = K({ HA: slide ? -92 : -88, HR: 0.33, HY: slide ? -0.3 : -0.2, HE: -16, BA: slide ? 6 : 8, BE: slide ? 6 : 5, BR: rip ? -90 : 0, SLIDE: 1, TW: -L(38, 46), LN: L(2, 0), PY: -L(0.07, 0.1), PZ: L(0.08, 0.1), RX: 0.15, RZ: 0.22, LX: -0.13, LZ: -0.14, ...(two ? {} : s.shield ? sh : { LA: 16, LR: 0.5, LY: -0.12 }) });
       const cock = key(pull, { HA: slide ? -100 : -96, HR: 0.36, TW: -L(44, 54), PZ: 0.1, PY: -L(0.085, 0.12) });
-      const ex = K({ HA: -9, HR: two && !slide ? 0.54 : 0.63, HY: -0.07, BA: 1, BE: 0, BR: rip ? -90 : 0, SLIDE: slide ? 0.36 : 1, TW: 34, LN: 21, PY: -0.13, PZ: -0.14, RX: 0.13, RZ: -0.36, LX: -0.13, LZ: 0.3, ...(two ? {} : { LA: 104, LR: 0.44, LY: -0.26, SA: 70 }) });
-      const mid = K({ HA: -34, HR: 0.46, HY: -0.13, BA: 3, BE: 2, BR: rip ? -90 : 0, SLIDE: slide ? 0.7 : 1, TW: 0, LN: 12, PY: -0.1, PZ: -0.04, RX: 0.14, RZ: -0.2, LX: -0.13, LZ: 0.18, ...(two ? {} : { LA: 60, LR: 0.42, LY: -0.24 }) });
-      if (rip) return seq([0, G, 'lin'], [0.6, pull, 'io'], [0.86, cock, 'soft'], [1, mid, 'in'], [1.5, ex, 'out'], [2, key(ex, { HR: 0.55, LN: 26, PZ: -0.18 }), 'soft'], [2.4, key(ex, { HR: 0.5, BR: -35, LN: 23, PZ: -0.17 }), 'soft'], [2.62, key(pull, { BE: 14, HR: 0.36, LN: -4, PZ: 0.05 }), 'in'], home(3));
+      const ex = K({ HA: -9, HR: two && !slide ? 0.54 : 0.63, HY: -0.07 - aim * 0.004, BA: 1, BE: -aim, BR: rip ? -90 : 0, SLIDE: slide ? 0.36 : 1, TW: 34, LN: 22, PY: -0.17, PZ: -0.24, RX: 0.13, RZ: -0.5, LX: -0.13, LZ: 0.28, ...(two ? {} : { LA: 104, LR: 0.44, LY: -0.26, SA: 70 }) });
+      const mid = K({ HA: -34, HR: 0.46, HY: -0.13, BA: 3, BE: 2 - aim * 0.8, BR: rip ? -90 : 0, SLIDE: slide ? 0.7 : 1, TW: 0, LN: 13, PY: -0.12, PZ: -0.1, RX: 0.14, RZ: -0.4, LX: -0.13, LZ: 0.2, ...(two ? {} : { LA: 60, LR: 0.42, LY: -0.24 }) });
+      if (rip) return seq([0, G, 'lin'], [0.6, pull, 'io'], [0.86, cock, 'soft'], [1, mid, 'in'], [1.5, ex, 'out'], [2, key(ex, { HR: 0.55, LN: 26 }), 'soft'], [2.4, key(ex, { HR: 0.5, BR: -35, LN: 23, PZ: -0.21 }), 'soft'], [2.62, key(pull, { BE: 14, HR: 0.36, LN: -4, PZ: 0.05 }), 'in'], home(3));
       return seq([0, G, 'lin'], [0.6, pull, 'io'], [0.88, cock, 'soft'], [1, mid, 'in'], [1.55, ex, 'out'], [2, key(ex, { HR: ex[C.HR] + 0.01, LN: 23 }), 'soft'], [2.22, key(ex, { LN: 21 }), 'soft'], [2.55, key(mid, { TW: -8 }), 'io'], home(3));
     }
     case 'spin': {
-      const d = CUT[m.id] ?? 1, r = d > 0 ? 0 : 180, coil = K({ HA: -d * 78, HR: two ? 0.32 : 0.42, HY: -0.12, BA: -d * 160, BE: 8, BR: r, TW: -d * L(44, 60), LN: 6, PY: -0.13, PZ: 0.03, RX: 0.17, RZ: 0.12, LX: -0.17, LZ: -0.1, ...sh });
-      const out = (sp: number, k: Key = {}): Pose => K({ HA: -d * 26, HR: two ? 0.46 : 0.58, HY: -0.16, BA: -d * 44, BE: -3, BR: r, TW: -d * 8, LN: 12, PY: -0.12, RX: 0.15, RZ: 0.06, LX: -0.15, LZ: -0.06, SPIN: sp, ...(two ? {} : { LA: d * 92, LR: 0.52, LY: -0.1, SA: 90 }), ...k });
+      const d = CUT[m.id] ?? 1, r = d > 0 ? (crook ? -38 : 0) : crook ? 218 : 180, coil = K({ HA: -d * 78, HR: two ? 0.32 : 0.42, HY: -0.12, BA: -d * (crook ? 124 : 160), BE: crook ? 34 : 8, BR: crook ? (d > 0 ? -66 : 246) : r, TW: -d * L(44, 60), LN: 6, PY: -0.13, PZ: 0.03, RX: 0.17, RZ: 0.12, LX: -0.17, LZ: -0.1, ...sh });
+      const out = (sp: number, k: Key = {}): Pose => K({ HA: -d * 26, HR: two ? 0.46 : 0.58, HY: -0.16, BA: -d * 44, BE: -3 - aim * 0.8, BR: r, TW: -d * 8, LN: 12, PY: -0.12, RX: 0.15, RZ: 0.06, LX: -0.15, LZ: -0.06, SPIN: sp, ...(two ? {} : { LA: d * 92, LR: 0.52, LY: -0.1, SA: 90 }), ...k });
       return seq([0, G, 'lin'], [0.62, coil, 'io'], [0.88, key(coil, { TW: -d * L(50, 68), SPIN: -d * 14 }), 'soft'], [1, out(d * 10, { BA: -d * 80 }), 'in'], [1.5, out(d * 178), 'lin'], [2, out(d * 345), 'lin'], [2.22, out(d * 372, { HA: d * 20, BA: d * 38, TW: d * 22, LN: 10 }), 'out'], [2.5, out(d * 360, { HA: d * 24, HR: 0.4, HY: -0.3, BA: d * 34, BE: -12, TW: d * 18, LN: 8 }), 'soft'], [3, key(G, { SPIN: d * 360 }), 'soft']);
     }
     case 'charge': {
       const aim = K({ HA: -74, HR: 0.32, HY: -0.3, BA: 4, BE: 3, BR: 0, SLIDE: 1, TW: -30, LN: 6, PY: -0.15, PZ: 0.1, RX: 0.16, RZ: 0.24, LX: -0.14, LZ: -0.16, HP: -4, GAIT: 0.2, ...(two ? {} : sh) });
-      const run = K({ HA: -52, HR: 0.42, HY: -0.24, BA: 2, BE: -1, BR: 0, SLIDE: pole ? 0.75 : 1, TW: -14, LN: 27, PY: -0.12, PZ: -0.08, HP: -18, GAIT: 0.5, RX: 0.12, RZ: 0.1, LX: -0.12, LZ: -0.1, ...(two ? {} : sh) });
-      const end = key(run, { HA: -14, HR: 0.56, HY: -0.12, SLIDE: pole ? 0.45 : 1, TW: 24, LN: 24, PZ: -0.13, RX: 0.13, RZ: -0.32, LX: -0.13, LZ: 0.28 });
+      const run = K({ HA: -52, HR: 0.42, HY: -0.24, BA: 2, BE: -1 - s.aim * 0.7, BR: 0, SLIDE: pole ? 0.75 : 1, TW: -14, LN: 27, PY: -0.12, PZ: -0.08, HP: -18, GAIT: 0.5, RX: 0.12, RZ: 0.1, LX: -0.12, LZ: -0.1, ...(two ? {} : sh) });
+      const end = key(run, { HA: -14, HR: 0.56, HY: -0.12, SLIDE: pole ? 0.45 : 1, TW: 24, LN: 24, PY: -0.15, PZ: -0.2, RX: 0.13, RZ: -0.44, LX: -0.13, LZ: 0.27 });
       return seq([0, G, 'lin'], [0.55, aim, 'io'], [0.78, key(aim, { PY: -0.19, LN: 13, PZ: 0.12 }), 'soft'], [1, run, 'io'], [1.75, run, 'lin'], [2, end, 'out'], [2.3, key(end, { LN: 12, PZ: 0.03 }), 'out'], [2.6, key(aim, { LN: 4, PZ: 0.05 }), 'soft'], home(3));
     }
     case 'cast': {
@@ -190,7 +203,7 @@ export function bodyMoves(s: Style, G: Pose): Moves {
 
 const POLE = (k: Key): Key => ({ HA: -42, HR: 0.34, HY: -0.34, BA: 12, BE: 28, TWO: 1, LA: 20, LR: 0.4, LY: -0.2, ...k });
 /** Relaxed and combat-ready holds for each weapon family. `long` marks shafts too long to dangle. */
-export function makeStyle(fam: Style['fam'], mass: number, two: boolean, shield: 0 | 1 | 2, len: number, post: Key = {}): Style {
+export function makeStyle(fam: Style['fam'], mass: number, two: boolean, shield: 0 | 1 | 2, len: number, post: Key = {}, aim = 0): Style {
   let g: Key, r: Key;
   const off: Key = shield === 2 ? { LA: 34, LR: 0.34, LY: -0.42, SA: 22, SE: 0 } : shield === 1 ? { LA: 44, LR: 0.36, LY: -0.36, SA: 34, SE: 0 } : { LA: 58, LR: 0.31, LY: -0.52 };
   switch (fam) {
@@ -199,7 +212,7 @@ export function makeStyle(fam: Style['fam'], mass: number, two: boolean, shield:
         g = { HA: -34, HR: 0.3, HY: -0.24, BA: 168, BE: 38, BR: 180, TWO: two ? 0.0 : 0, LN: 5 };
         r = { HA: -30, HR: 0.36, HY: -0.3, BA: -24, BE: 42, BR: -40, TWO: two ? 1 : 0, LN: 7, PY: -0.05, TW: -12, RZ: 0.15, LZ: -0.13 };
       } else {
-        g = { HA: -58, HR: 0.36, HY: -0.52, BA: -58, BE: -40, BR: -60 };
+        g = { HA: -66, HR: 0.35, HY: -0.5, BA: -152, BE: len > 0.45 ? -20 : -28, BR: -90 }; // trails low behind the hip
         r = { HA: -36, HR: 0.38, HY: -0.34, BA: -6, BE: mass < 0.2 ? 24 : 32, BR: -70, TWO: two ? 1 : 0, LN: 6, PY: -0.045, TW: -14, RZ: 0.15, LZ: -0.13, ...(shield ? { LA: 20, LR: 0.42, LY: -0.24, SA: 12 } : {}) };
         if (mass < 0.2 && !shield) r = { ...r, HA: -64, HR: 0.36, HY: -0.36, BA: -128, BE: -8, BR: 0, TW: -24, TWO: two ? 1 : 0 };
       }
@@ -212,9 +225,10 @@ export function makeStyle(fam: Style['fam'], mass: number, two: boolean, shield:
       g = { HA: -52, HR: 0.36, HY: -0.2, BA: -52, BE: 84, BR: 0 };
       r = POLE({ BA: 10, BE: 22, TWO: two ? 1 : 0, LN: 6, PY: -0.055, TW: -26, RZ: 0.17, LZ: -0.14, ...(two ? {} : off) });
       break;
-    case 'scythe':
-      g = { HA: -46, HR: 0.36, HY: -0.2, BA: -30, BE: 80, BR: -20 };
-      r = { HA: -48, HR: 0.36, HY: -0.2, BA: -78, BE: 40, BR: 0, TWO: two ? 1 : 0, LN: 7, PY: -0.055, TW: -16, RZ: 0.16, LZ: -0.13 };
+    case 'crook':
+      // the crook always turns its flat side to whoever looks from ahead or behind, and uncurls away from the head
+      g = { HA: -46, HR: 0.36, HY: -0.2, BA: -84, BE: 82, BR: -90 };
+      r = { HA: -46, HR: 0.37, HY: -0.04, BA: -84, BE: 74, BR: -90, TWO: two ? 1 : 0, LN: 7, PY: -0.055, TW: -16, RZ: 0.16, LZ: -0.13 };
       break;
     case 'bow':
       g = { HA: -58, HR: 0.31, HY: -0.52, BA: -10, BE: 0, LA: 40, LR: 0.38, LY: -0.42, SA: 24, SE: -8 };
@@ -224,5 +238,5 @@ export function makeStyle(fam: Style['fam'], mass: number, two: boolean, shield:
   }
   const guard = key(BASE, { ...off, ...g }), ready = key(BASE, { ...off, ...g, ...r });
   for (const n of NAMES) if (post[n] !== undefined) { guard[C[n]] += post[n]!; ready[C[n]] += post[n]!; }
-  return { guard, ready, mass, two, shield, fam, len };
+  return { guard, ready, mass, two, shield, fam, len, aim };
 }

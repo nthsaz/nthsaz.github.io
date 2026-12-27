@@ -84,9 +84,9 @@ void main() { // vS: seed or height in the stack, how much it faces the moon sid
 varying vec2 vP; varying vec3 vWp, vS;
 void main() {
   bool sheet = vS.z > 0.5; vec2 p = vP, q = sheet ? vWp.xz * 0.0105 + uTime * vec2( 0.0035, 0.00105 ) : p * vec2( 0.3, 0.16 ) + vec2( vS.x * 7.3 + uTime * 0.0009, vS.x * 3.1 );
-  vec4 n = noiseTex( q ), m = noiseTex( q * 2.9 + 0.2 ), f = noiseTex( q * 8.3 ); float fw = max( dot( unit( vWp - cameraPosition ), uMoonDir ), 0.0 ), a, li, back;
+  vec4 n = noiseTex( q ), m = noiseTex( q * 2.9 + 0.2 ), f = noiseTex( q * 8.3 ); vec2 gx = dFdx( q ), gy = dFdy( q ); float fw = max( dot( unit( vWp - cameraPosition ), uMoonDir ), 0.0 ), a, li, back;
   if ( sheet ) {
-    float h = n.g * 0.62 + m.r * 0.28 + f.b * 0.1, L = vS.x, th = mix( 0.08, 0.56, L ), lit = clamp( ( n.g - noiseTex( q + uMoonDir.xz * 0.0945 ).g ) * 2.4 + ( m.r - 0.5 ) * 0.9 + 0.5, 0.0, 1.0 );
+    float h = n.g * 0.62 + m.r * 0.28 + f.b * 0.1, L = vS.x, th = mix( 0.08, 0.56, L ), lit = clamp( ( n.g - noiseGrad( q + uMoonDir.xz * 0.0945, gx, gy ).g ) * 2.4 + ( m.r - 0.5 ) * 0.9 + 0.5, 0.0, 1.0 );
     a = ramp( th, th + 0.2, h ) * ramp( 5.0, 30.0, abs( vWp.x ) + max( 0.0, - vWp.z - 262.0 ) * 1.4 ) * ramp( - 250.0, - 264.0, vWp.z ) * ( 0.98 - 0.26 * L ); li = lit * ( 0.4 + 0.6 * L ); back = ip5( fw ) * 0.3 * lit;
   } else {
     float body = 1.0 - length( p * vec2( 1.0, p.y < 0.0 ? 0.85 : 1.1 ) ) + ( n.r - 0.5 ) * 0.7 + ( m.g - 0.5 ) * 0.42 + ( f.b - 0.5 ) * 0.14; a = ramp( 0.2, 0.34, body ) * ramp( - 0.95, - 0.2, p.y ) * ramp( 1.0, 0.8, abs( p.x ) ) * ramp( 12.0, 32.0, distance( vWp, cameraPosition ) );

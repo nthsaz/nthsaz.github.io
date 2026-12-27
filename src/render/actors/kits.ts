@@ -14,7 +14,7 @@ import type { ClothSpec, Rig } from './rig';
 
 /** A finished character mesh plus what is needed to move it. */
 export interface Kit { geo: BufferGeometry; /** the same bones with a third of the triangles, for actors far from the viewer */ lo: BufferGeometry; rig: Rig; cloths: ClothSpec[]; bones: number; height: number; extras: Extra[]; tris: number }
-export interface ArmKit extends Omit<Arm, 'baked'> { geo: BufferGeometry; /** for shadows and for far away */ lo: BufferGeometry }
+export interface ArmKit extends Omit<Arm, 'baked'> { /** the point farthest out: height and depth */ end: readonly [number, number]; geo: BufferGeometry; /** for shadows and for far away */ lo: BufferGeometry }
 export interface ShieldKit extends Omit<ShieldModel, 'baked'> { geo: BufferGeometry; lo: BufferGeometry }
 
 const BUILD: Record<string, () => Model> = {
@@ -49,7 +49,7 @@ export class Kits {
   }
   arm(id: ArmId): ArmKit {
     let a = this.arms.get(id);
-    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildArm(id); setDetail(0.2, this.q === 'baixa' ? 0.07 : 0.05); const lo = toGeometry(buildArm(id).baked); setDetail(1); this.arms.set(id, a = { ...rest, geo: toGeometry(baked), lo }); }
+    if (!a) { setDetail(this.rigid); const { baked, ...rest } = buildArm(id); setDetail(0.2, this.q === 'baixa' ? 0.07 : 0.05); const lo = toGeometry(buildArm(id).baked); setDetail(1); this.arms.set(id, a = { ...rest, end: [rest.trail[2], rest.trail[3]], geo: toGeometry(baked), lo }); }
     return a;
   }
   shield(id: ShieldId): ShieldKit {

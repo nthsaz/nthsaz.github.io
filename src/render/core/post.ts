@@ -23,7 +23,7 @@ export class Post {
       name: 'brilho-1', uniforms: { t: { value: null }, px: { value: new Vector2() }, th: { value: 0 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
       fragmentShader: /* glsl */`${GLSL_SAFE}
 uniform sampler2D t; uniform vec2 px; uniform float th; varying vec2 vUv;
-vec3 s( vec2 o ) { return min( vec3( 7.0 ), max( vec3( 0.0 ), texture2D( t, vUv + o * px ).rgb ) ); }
+vec3 s( vec2 o ) { return min( vec3( 7.0 ), max( vec3( 0.0 ), textureLod( t, vUv + o * px, 0.0 ).rgb ) ); }
 void main() { vec3 a = s( vec2( - 1.0, - 1.0 ) ), b = s( vec2( 1.0, - 1.0 ) ), c = s( vec2( - 1.0, 1.0 ) ), d = s( vec2( 1.0, 1.0 ) ), e = s( vec2( 0.0 ) );
   if ( th > 0.0 ) { // luminance weighting stops single hot pixels from flickering
     vec4 w = 1.0 / ( 1.0 + vec4( max( a.r, max( a.g, a.b ) ), max( b.r, max( b.g, b.b ) ), max( c.r, max( c.g, c.b ) ), max( d.r, max( d.g, d.b ) ) ) ); vec3 m = ( a * w.x + b * w.y + c * w.z + d * w.w ) / dot( w, vec4( 1.0 ) );
@@ -33,9 +33,9 @@ void main() { vec3 a = s( vec2( - 1.0, - 1.0 ) ), b = s( vec2( 1.0, - 1.0 ) ), c
     this.up = new Glow({
       name: 'brilho-2', uniforms: { t: { value: null }, base: { value: null }, px: { value: new Vector2() }, k: { value: 0.7 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
       fragmentShader: /* glsl */`uniform sampler2D t, base; uniform vec2 px; uniform float k; varying vec2 vUv;
-vec3 s( float x, float y ) { return texture2D( t, vUv + vec2( x, y ) * px ).rgb; }
+vec3 s( float x, float y ) { return textureLod( t, vUv + vec2( x, y ) * px, 0.0 ).rgb; }
 void main() { vec3 c = s( 0.0, 0.0 ) * 4.0 + ( s( 1.0, 0.0 ) + s( - 1.0, 0.0 ) + s( 0.0, 1.0 ) + s( 0.0, - 1.0 ) ) * 2.0 + s( 1.0, 1.0 ) + s( - 1.0, 1.0 ) + s( 1.0, - 1.0 ) + s( - 1.0, - 1.0 );
-  gl_FragColor = vec4( texture2D( base, vUv ).rgb + c / 16.0 * k, 1.0 ); }`,
+  gl_FragColor = vec4( textureLod( base, vUv, 0.0 ).rgb + c / 16.0 * k, 1.0 ); }`,
     });
     this.comp = new Glow({
       name: 'imagem', uniforms: { t: { value: null }, b: { value: null }, uB: { value: 0.6 }, uFx: { value: this.fx }, uT: { value: 0 }, uAsp: { value: 1.6 }, uLift: { value: this.lift }, uTint: { value: this.tint }, uCut: { value: 0 }, toneMappingExposure: { value: 1 } },
@@ -45,9 +45,9 @@ uniform sampler2D t, b; uniform float uB, uT, uAsp, uCut; uniform vec4 uFx; unif
 #include <tonemapping_pars_fragment>
 void main() {
   vec2 c = vUv - 0.5; vec3 col; float al = 1.0;
-  if ( uFx.x > 0.001 ) { col = vec3( 0.0 ); for ( int i = 0; i < 5; i ++ ) { float k = 1.0 - uFx.x * float( i ) * 0.012; col += vec3( texture2D( t, 0.5 + c * ( k + uFx.x * 0.006 ) ).r, texture2D( t, 0.5 + c * k ).g, texture2D( t, 0.5 + c * ( k - uFx.x * 0.006 ) ).b ); } col *= 0.2; }
-  else { vec4 s = texture2D( t, vUv ); col = s.rgb; if ( uCut > 0.5 ) { al = s.a; col /= max( al, 0.004 ); } } // a portrait keeps its outline
-  col = sane( col ) + sane( texture2D( b, vUv ).rgb ) * uB;
+  if ( uFx.x > 0.001 ) { col = vec3( 0.0 ); for ( int i = 0; i < 5; i ++ ) { float k = 1.0 - uFx.x * float( i ) * 0.012; col += vec3( textureLod( t, 0.5 + c * ( k + uFx.x * 0.006 ), 0.0 ).r, textureLod( t, 0.5 + c * k, 0.0 ).g, textureLod( t, 0.5 + c * ( k - uFx.x * 0.006 ), 0.0 ).b ); } col *= 0.2; }
+  else { vec4 s = textureLod( t, vUv, 0.0 ); col = s.rgb; if ( uCut > 0.5 ) { al = s.a; col /= max( al, 0.004 ); } } // a portrait keeps its outline
+  col = sane( col ) + sane( textureLod( b, vUv, 0.0 ).rgb ) * uB;
   col = ACESFilmicToneMapping( col * uTint );
   col = pow( max( vec3( 1e-6 ), col ), vec3( 1.0 / 2.2 ) );
   float l = dot( col, vec3( 0.3, 0.59, 0.11 ) );
