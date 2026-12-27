@@ -1,4 +1,4 @@
-# Builds the installers for Windows, Linux and Android.
+# Builds the apps for Windows, Linux and Android, opens each one, and puts them in the release of the version in package.json.
 # Runs when that file (or the packaging itself) changes, or by hand in the Actions tab.
 name: Aplicativos
 on:
@@ -41,6 +41,19 @@ jobs:
         with: { name: dist, path: dist }
       - run: npx electron-builder --config desktop/builder.json ${{ matrix.alvo }} --publish never
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Abre o AppImage, anda e fecha
+        if: runner.os == 'Linux'
+        run: chmod +x release/*.AppImage && xvfb-run -a -s "-screen 0 1280x720x24" node scripts/smoke-desktop.mjs release/*.AppImage release/teste-linux.png
+      - name: Abre a versão portátil, depois instala e abre a instalada
+        if: runner.os == 'Windows'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/smoke-desktop.mjs (Get-Item release/*-portatil.exe).FullName release/teste-windows.png
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Process (Get-Item release/*-instalador.exe).FullName -ArgumentList '/S', '/currentuser' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter ultimo-dobre.exe | Select-Object -First 1
+          if (-not $exe) { Write-Output '::error title=Windows::the installer left nothing'; exit 1 }
+          node scripts/smoke-desktop.mjs $exe.FullName
       - uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.os }}
@@ -48,6 +61,7 @@ jobs:
           path: |
             release/ultimo-dobre-*.exe
             release/ultimo-dobre-*.AppImage
+            release/teste-*.png
 
   android:
     needs: jogo
@@ -69,3 +83,37 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "release/ultimo-dobre-$(node -p "require('./package.json').version")-android.apk"
       - uses: actions/upload-artifact@v7
         with: { name: app-android, path: release/*.apk, if-no-files-found: error }
+
+  celular:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: app-android, path: release }
+      - run: | # lets the virtual phone use the processor directly
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: bash scripts/smoke-android.sh release/*.apk teste
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: app-teste-android, path: teste/*.png, if-no-files-found: ignore }
+
+  publicar:
+    needs: [computador, celular]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: app-*, path: release, merge-multiple: true }
+      - run: |
+          version="v$(node -p "require('./package.json').version")"
+          gh release view "$version" >/dev/null 2>&1 ||
+            gh release create "$version" --draft --prerelease --target "$GITHUB_SHA" --title "O Último Dobre $version" --notes-file docs/BAIXAR.md
+          gh release upload "$version" release/* --clobber

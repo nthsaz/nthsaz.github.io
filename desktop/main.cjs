@@ -1,5 +1,5 @@
 // Desktop shell for O Último Dobre: one window showing the built game from dist/, nothing else.
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -19,6 +19,8 @@ else {
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    session.defaultSession.setSpellCheckerEnabled(false); // otherwise it downloads a dictionary
+    session.defaultSession.setSpellCheckerLanguages([]);
     win = new BrowserWindow({
       width: 1280, height: 720, minWidth: 800, minHeight: 450, show: false,
       title: 'O Último Dobre', backgroundColor: '#0b1113', fullscreen: readState().fullscreen,
