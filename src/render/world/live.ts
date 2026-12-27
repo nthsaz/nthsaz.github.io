@@ -39,12 +39,14 @@ void main() {
   // vP.x -4..4, vP.y 0..7.7; the fade amount comes through the model matrix scale of z being constant, so it is read from world noise
   float open = OPEN; float c = 0.08, top = 3.7 + sqrt( max( 0.0, sq( 4.0 + c ) - sq( abs( vP.x ) + c ) ) );
   float in1 = min( 4.05 - abs( vP.x ), top - vP.y ); float t = uTime;
-  vec2 q = vP * vec2( 0.13, 0.075 ); vec4 w = noiseTex( q * 0.7 + vec2( t * 0.004, - t * 0.008 ) ); vec2 warp = ( w.rg - 0.5 ) * 0.36;
-  float a = noiseTex( q + warp + vec2( - t * 0.005, - t * 0.014 ) ).g, b = noiseTex( q * vec2( 3.1, 1.1 ) - warp + vec2( t * 0.007, - t * 0.026 ) ).r;
-  float d = a * 0.62 + b * 0.38, folds = ramp( 0.34, 0.78, d ), edge = ramp( 0.0, 0.95, in1 + ( b - 0.5 ) * 0.9 );
-  vec3 deep = mix( uGnd, uZen, 0.55 ) * 0.5, pale = mix( uHor, uLow, 0.25 ) * 0.36;
-  vec3 col = mix( deep, pale, folds * ( 0.35 + 0.65 * ramp( 7.0, 0.5, vP.y ) ) );
-  float al = edge * ( 0.86 + 0.14 * folds );
+  // a standing bank of mist: low contrast, slow folds that rise and turn over, thin lighter wisps, thicker and paler towards the ground
+  vec2 q = vP * vec2( 0.105, 0.062 ); vec4 w = noiseTex( q * 0.6 + vec2( t * 0.003, - t * 0.006 ) ); vec2 warp = ( w.rg - 0.5 ) * 0.3;
+  float a = noiseTex( q + warp + vec2( - t * 0.004, - t * 0.011 ) ).g, b = noiseTex( q * vec2( 2.3, 1.3 ) - warp * 1.4 + vec2( t * 0.006, - t * 0.019 ) ).r, h = noiseTex( q * vec2( 5.6, 2.7 ) + warp * 2.0 + vec2( - t * 0.009, - t * 0.03 ) ).b;
+  float d = a * 0.62 + b * 0.38, body = share( 0.5 + ( a - 0.5 ) * 0.75 + ( b - 0.5 ) * 0.6 + ( h - 0.5 ) * 0.4 ), low = ramp( 6.6, 0.0, vP.y ), wisp = ramp( 0.12, 0.0, abs( b - a * 0.8 - 0.1 ) ) * ( 0.4 + h );
+  float edge = ramp( 0.0, 1.3, in1 + ( b - 0.5 ) * 1.1 );
+  vec3 deep = mix( uGnd, uZen, 0.5 ) * 0.62, pale = mix( uHor, uLow, 0.25 ) * 0.36;
+  vec3 col = mix( deep, pale, share( 0.16 + body * 0.42 + low * 0.3 ) ) + pale * wisp * ( 0.1 + low * 0.12 );
+  float al = edge * ( 0.84 + 0.14 * body );
   float gone = open * 1.25 - d * 0.55 - vP.y * 0.03; al *= ( 1.0 - ramp( 0.0, 0.3, gone ) ) * SEE;
   col = applyFog( col, vWp, cameraPosition );
   gl_FragColor = vec4( sane( col ), share( al ) );

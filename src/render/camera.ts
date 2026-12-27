@@ -8,7 +8,7 @@ import { visibleY } from './world/ground';
 import { POSTS, WALLS } from './world/layout';
 
 const PAD = 0.3;
-/** Free fraction of the way from a point to where the camera would like to be. Low walls can be looked over. */
+/** Free fraction of the way from a point to where the camera would like to be. Low walls can be looked over, and slim things are seen through unless the camera would sit in them. */
 export function reach(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, closed: string[]): number {
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = Math.hypot(dx, dy, dz) || 1; let t = 1;
   for (const w of WALLS) {
@@ -19,6 +19,7 @@ export function reach(x0: number, y0: number, z0: number, x1: number, y1: number
   }
   const l2 = dx * dx + dz * dz;
   if (l2 > 1e-4) for (const c of POSTS) {
+    if (c.r < 1.3 && Math.hypot(x1 - c.x, z1 - c.z) > c.r + 0.3) continue;
     const ox = x0 - c.x, oz = z0 - c.z, r = c.r + 0.22, C = ox * ox + oz * oz - r * r; if (C <= 0) continue;
     const B = ox * dx + oz * dz; if (B >= 0) continue; const D = B * B - l2 * C; if (D <= 0) continue;
     const k = (-B - Math.sqrt(D)) / l2; if (k > 0 && k < t && y0 + dy * k < c.top) t = k;
@@ -27,10 +28,12 @@ export function reach(x0: number, y0: number, z0: number, x1: number, y1: number
 }
 
 const F = new Vector3(), O = new Vector3();
+/** Turns the camera tries around the wanderer when a wall is in the way. */
+const SWING = [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48, -0.48];
 /** Third-person follow. Turns the orbit the player asked for into a smooth, unobstructed and well framed view. */
 export class FollowCamera {
   readonly cam = new PerspectiveCamera(50, 1.6, 0.12, 1100); calm = false;
-  readonly focus = new Vector3(); private free = 1; private lock = 0; private yaw = 0; private pitch = 0.24; private dist = 5; private look = 0; private extra = 0; private base = 50; private jolt = 0; private kick = 0; private fresh = true; private time = 0; private side = 0; private dead = 0; private aimY = 0;
+  readonly focus = new Vector3(); private free = 1; private lock = 0; private yaw = 0; private pitch = 0.24; private dist = 5; private look = 0; private extra = 0; private base = 50; private jolt = 0; private kick = 0; private fresh = true; private time = 0; private side = 0; private dead = 0; private aimY = 0; private swing = 0;
   shake(k: number): void { if (!this.calm) this.jolt = Math.min(1, Math.max(this.jolt, k * 0.9) + k * 0.12); }
   punch(k: number): void { if (!this.calm) this.kick = Math.max(this.kick, k); }
   cut(): void { this.fresh = true; }
@@ -44,15 +47,20 @@ export class FollowCamera {
     this.lock = damp(this.lock, foe ? 1 : 0, foe ? 5 : 3.5, dt); this.dead = damp(this.dead, over ? 1 : 0, 1.1, dt);
     this.yaw = dampAngle(this.yaw, rig.yaw, 26, dt); this.pitch = damp(this.pitch, rig.pitch, 20, dt);
     const tall = foe ? Math.max(0, foe.height - 2.1) : 0; this.extra = damp(this.extra, clamp(tall * 0.75, 0, 2.6), 2.2, dt); this.dist = damp(this.dist, rig.distance, 10, dt);
-    const D = this.dist + this.extra * this.lock + this.dead * 1.6, pitch = clamp(this.pitch - this.lock * clamp(tall * 0.03, 0, 0.1) + this.dead * 0.22, -0.5, 1.25), yaw = this.yaw + this.dead * Math.sin(this.time * 0.16) * 0.2;
+    const D = this.dist + this.extra * this.lock + this.dead * 1.6, pitch = clamp(this.pitch - this.lock * clamp(tall * 0.03, 0, 0.1) + this.dead * 0.22, -0.5, 1.25), rest = this.yaw + this.dead * Math.sin(this.time * 0.16) * 0.2;
     this.side = damp(this.side, foe ? 0.62 + Math.min(0.3, tall * 0.2) : 0, 3, dt);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch), bx = Math.sin(yaw), bz = Math.cos(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), P = this.focus;
+    // a small turn that frees the view beats rushing at the wanderer's back
+    let best = 0, worth = -1; for (const d of SWING) { const v = D * reach(P.x, P.y, P.z, P.x + Math.sin(rest + d) * cp * D, P.y + sp * D, P.z + Math.cos(rest + d) * cp * D, st.closedGates) - Math.abs(d) * 2.4 + (d * this.swing > 0 ? 0.2 : 0); if (v > worth) { worth = v; best = d; if (!d && v > D * 0.97) break; } }
+    this.swing = snap ? best : damp(this.swing, best, 6, dt); const yaw = rest + this.swing, bx = Math.sin(yaw), bz = Math.cos(yaw);
     const room = this.side > 0.02 ? this.side * reach(this.focus.x, this.focus.y, this.focus.z, this.focus.x + bz * (this.side + 0.4), this.focus.y, this.focus.z - bx * (this.side + 0.4), st.closedGates) : 0; F.set(this.focus.x + bz * room, this.focus.y, this.focus.z - bx * room);
     let x = F.x + bx * cp * D, y = F.y + sp * D, z = F.z + bz * cp * D; const low = (floorAt(x, z) ? visibleY(x, z, p.y) : p.y) + 0.32; let max = 1; if (y < low) max = clamp((F.y - low) / Math.max(0.01, F.y - y), 0.15, 1);
     const want = Math.min(max, reach(F.x, F.y, F.z, x, y, z, st.closedGates)); this.free = snap ? want : damp(this.free, want, want < this.free ? 22 : 2.6, dt);
     x = F.x + (x - F.x) * this.free; y = F.y + (y - F.y) * this.free; z = F.z + (z - F.z) * this.free;
+    // no room at all: look over the shoulder from above
+    const up = smooth(0.5, 0.14, this.free) * 0.62; y += up;
     // where to look: keep the feet and the top of a tall foe on screen
-    let look = -pitch, turn = yaw; const half = (this.base * DEG) / 2;
+    let look = -pitch - up * 0.45, turn = yaw; const half = (this.base * DEG) / 2;
     if (foe) {
       const hd = Math.max(1.2, Math.hypot(foe.pos.x - x, foe.pos.z - z)), e1 = Math.atan2(foe.pos.y + foe.height * 1.02 - y, hd), e0 = Math.atan2(p.y + 0.15 - y, Math.max(0.8, Math.hypot(p.x - x, p.z - z))), lo = e1 - half * 0.78, hi = e0 + half * 0.86; look = lo > hi ? lerp(hi, lo, 0.62) : clamp(look, lo, hi);
       // the shoulder offset must not push the foe off centre

@@ -3,6 +3,8 @@ const STEPS = [1, .85, .72, .6, .5];
 const WINDOW = 1.5;
 /** Frames longer than this feel slow; shorter than this leave room to try more. */
 const SLOW = 1 / 48, ROOM = 1 / 56;
+/** This many frames in a row longer than a quarter of a second: not a pause nor something loading, but a device that crawls. */
+const CRAWL = 4;
 /** Good windows in a row before drawing more is tried again. Triples every time the attempt fails. */
 const PATIENCE = 8;
 
@@ -15,14 +17,22 @@ export class Pace {
   scale = STEPS[0]!;
   /** Slow even at the lowest resolution: only a lighter quality level can help. */
   stuck = false;
+  /** So slow that only the lightest level makes sense. */
+  crawling = false;
   /** The screen itself shows fewer images, as phones do to save battery. Nothing the game draws would change that. */
   capped = false;
   private step = 0; private times: number[] = []; private sum = 0; private busy = 0;
-  private start = 0; private good = 0; private patience = PATIENCE; private trying = false;
+  private start = 0; private good = 0; private patience = PATIENCE; private trying = false; private long = 0;
 
   /** `dt`: seconds since the previous drawn frame. `work`: how many of them the game spent computing. True when `scale` changed. */
   frame(dt: number, work = 0): boolean {
-    if (!(dt > 0) || dt > .25) { this.forget(); return false; } // the app was away, or loading
+    if (!(dt > 0) || dt > .25) { // the app was away, or loading
+      this.forget();
+      if (!(dt > 0) || ++this.long < CRAWL) return false;
+      this.long = 0; this.stuck = this.crawling = true; this.trying = false;
+      return this.go(STEPS.length - 1);
+    }
+    this.long = 0;
     this.times.push(dt); this.sum += dt; this.busy += work;
     if (this.sum < WINDOW || this.times.length < 12) return false;
     const typical = this.times.sort((a, b) => a - b)[this.times.length >> 1]!, busy = this.busy / this.sum; // one long frame is a hitch, not a slow device
@@ -30,7 +40,7 @@ export class Pace {
     return typical > SLOW ? this.slow(typical, busy) : this.fine(typical);
   }
   /** Starts over, for a new quality level. */
-  reset() { this.forget(); this.stuck = this.capped = this.trying = false; this.good = 0; this.patience = PATIENCE; this.go(0); }
+  reset() { this.forget(); this.long = 0; this.stuck = this.crawling = this.capped = this.trying = false; this.good = 0; this.patience = PATIENCE; this.go(0); }
 
   private slow(typical: number, busy: number): boolean {
     this.good = 0;

@@ -1,4 +1,4 @@
-import { DoubleSide, InstancedMesh, Matrix4, type Scene } from 'three';
+import { type BufferGeometry, DoubleSide, InstancedMesh, Matrix4, type Scene } from 'three';
 import { BELLS, FLOORS, PICKUPS, PROPS } from '../../shared/world';
 import type { Quality } from '../api';
 import { toGeometry } from '../core/bake';
@@ -34,7 +34,8 @@ const asphodel = (): Baked => shaded(blades(5, 0.1, 0.2, 0.012, 0.05, 0.9, 9), 0
 const reeds = (n: number): Baked => shaded(blades(n, 0.75, 1.55, 0.016, 0.3, 0.36, 23, 3), 1.4, 0x20281f, 0x8d8a5e);
 
 export class Growth {
-  private readonly mats: UberMaterial[] = []; private readonly sets: { m: InstancedMesh; z0: number; z1: number }[] = [];
+  private readonly mats: UberMaterial[] = []; private readonly sets: { m: InstancedMesh; x: number; z: number; r: number; full: number; z0: number; z1: number }[] = [];
+  private readonly geos: BufferGeometry[] = [];
   constructor(scene: Scene, G: Globals, q: Quality) {
     const mat = createUber(G, 'world', q); mat.side = DoubleSide; mat.defines!.K_SWAY = ''; this.mats.push(mat);
     const yard: number[][] = [], bloom: number[][] = [], reed: number[][] = [], f = FLOORS.find(r => r.id === 'adro')!, want = q === 'alta' ? 2600 : q === 'media' ? 1500 : 520, clear = (x: number, z: number, m: number): boolean => PROPS.every(p => Math.hypot(p.x - x, p.z - z) > p.r + m) && BELLS.every(b => Math.hypot(b.x - x, b.z - z) > 1.25);
@@ -49,11 +50,19 @@ export class Growth {
       if (Math.abs(x) < 6.2 || hash(Math.floor(x / 3.1), Math.floor(z / 3.1), 85) < 0.52 || !clear(x, z, 0.25) || PICKUPS.some(p => Math.hypot(p.x - x, p.z - z) < 1.8)) continue; if (FLOORS.some(w => w !== r && x > w.x0 - 1.3 && x < w.x1 + 1.3 && z > w.z0 - 1.3 && z < w.z1 + 1.3)) continue; reed.push([x, -2.02, z, hash(i, 6, 83) * TAU, 0.7 + hash(i, 7, 83) * 0.5]);
     }
     const n = q === 'alta' ? 7 : q === 'media' ? 6 : 5;
-    for (const [baked, at, z0, z1] of [[grassTuft(n), yard, -40, 60], [asphodel(), bloom, -34, 60], [reeds(q === 'baixa' ? 5 : 8), reed, -146, -8]] as [Baked, number[][], number, number][]) {
-      const m = new InstancedMesh(toGeometry(baked), mat, at.length); at.forEach(([x, y, z, a, k], i) => { const c = Math.cos(a) * k, s = Math.sin(a) * k; m.setMatrixAt(i, M.set(c, 0, s, x, 0, k, 0, y, -s, 0, c, z, 0, 0, 0, 1)); }); m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.computeBoundingSphere(); scene.add(m); this.sets.push({ m, z0, z1 });
+    // sown in square beds, so whatever lies behind the viewer costs nothing
+    const bed = q === 'baixa' ? 18 : 12;
+    for (const [baked, all, z0, z1] of [[grassTuft(n), yard, -40, 60], [asphodel(), bloom, -34, 60], [reeds(q === 'baixa' ? 5 : 8), reed, -146, -8]] as [Baked, number[][], number, number][]) {
+      const geo = toGeometry(baked), size = all === yard ? bed : 40, beds = new Map<string, number[][]>(); this.geos.push(geo);
+      for (const s of all) { const key = `${Math.floor((s[0] + 18) / size)},${Math.floor((s[2] + 18) / size)}`; if (!beds.has(key)) beds.set(key, []); beds.get(key)!.push(s); }
+      for (const at of beds.values()) {
+        const m = new InstancedMesh(geo, mat, at.length); at.forEach(([x, y, z, a, k], i) => { const c = Math.cos(a) * k, s = Math.sin(a) * k; m.setMatrixAt(i, M.set(c, 0, s, x, 0, k, 0, y, -s, 0, c, z, 0, 0, 0, 1)); });
+        m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.computeBoundingSphere(); scene.add(m); const b = m.boundingSphere!; this.sets.push({ m, x: b.center.x, z: b.center.z, r: b.radius, full: at.length, z0, z1 });
+      }
     }
   }
-  update(cz: number): void { for (const s of this.sets) s.m.visible = cz > s.z0 && cz < s.z1; }
-  dispose(): void { for (const s of this.sets) { s.m.removeFromParent(); s.m.geometry.dispose(); s.m.dispose(); } for (const m of this.mats) m.dispose(); }
+  /** Beds thin out with distance: the tufts of a bed are in random order, so any first part of them is evenly spread. */
+  update(cx: number, cz: number): void { for (const s of this.sets) { s.m.visible = cz > s.z0 && cz < s.z1; if (s.m.visible) s.m.count = Math.ceil(s.full * lerp(1, 0.4, smooth(6, 26, Math.hypot(cx - s.x, cz - s.z) - s.r))); } }
+  dispose(): void { for (const s of this.sets) { s.m.removeFromParent(); s.m.dispose(); } for (const g of this.geos) g.dispose(); for (const m of this.mats) m.dispose(); }
 }
 const M = new Matrix4();

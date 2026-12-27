@@ -1,6 +1,6 @@
 import { type AreaId, BELLS, FLOORS, type Floor, GATES, LEVERS, PICKUPS, PROPS, type Prop, SPAWNS } from '../../shared/world';
 import { TAU, fbm3, hash, lerp, smooth } from '../core/math';
-import { type Baked, Builder, L, Part, type V3, box, getDetail, prism, surf } from '../core/sculpt';
+import { type Baked, Builder, L, Part, type V3, box, getDetail, prism, surf, mixHex } from '../core/sculpt';
 import { isRamp, stepsOf, treadY } from './ground';
 import { farChunks } from './far';
 import * as S from './stone';
@@ -89,13 +89,15 @@ function tintAO(b: Builder, _y: number): void { b.occludeLast((x, _yy, z) => occ
 
 function stairs(b: Builder, f: Floor): void {
   const n = stepsOf(f), t = S.TONES[f.area], d = (f.z1 - f.z0) / n, up = f.y1 > f.y0, s = surf(t.stone, L.ROCK, f.area === 'necropole' ? 0.6 : 0.74);
+  const nose = surf(mixHex(t.trim, 0xd8d4c8, 0.35), L.ROCK, 0.7);
   for (let i = 0; i < n; i++) {
-    const z = f.z1 - d * (i + 0.5), y = treadY(f, i), h = 0.5, over = up ? 0.045 : -0.045; void over;
-    // each tread is three slabs with slightly different wear
+    const z = f.z1 - d * (i + 0.5), y = treadY(f, i), h = 0.5;
+    // a worn, paler edge keeps every step readable from above; each tread is three slabs with slightly different wear
+    b.add(box(f.x1 - f.x0 - 0.02, 0.05, 0.075, 0.012).move((f.x0 + f.x1) / 2, y - 0.0215, z + (up ? 1 : -1) * (d / 2 - 0.028)), nose);
     let x = f.x0; const cuts = [f.x0, lerp(f.x0, f.x1, 0.3 + hash(i, 3, 1) * 0.08), lerp(f.x0, f.x1, 0.62 + hash(i, 3, 2) * 0.1), f.x1];
     for (let k = 0; k < 3; k++) { const w = cuts[k + 1] - cuts[k]; x = (cuts[k] + cuts[k + 1]) / 2; b.add(box(w - 0.012, h, d + 0.03, 0.028).move(x, y - h / 2 - hash(i, k, 7) * 0.006, z), s); }
   }
-  b.occludeLast((x, y, z) => occlusion(x, z) * lerp(0.55, 1, smooth(-0.17, 0, y - treadY(f, Math.min(n - 1, Math.max(0, Math.floor((f.z1 - z) / d)))))), n * 3);
+  b.occludeLast((x, y, z) => occlusion(x, z) * lerp(0.55, 1, smooth(-0.17, 0, y - treadY(f, Math.min(n - 1, Math.max(0, Math.floor((f.z1 - z) / d)))))), n * 4);
 }
 
 /** Irregular slabs sunk in the churchyard turf: each one is the cell around its site, clipped against its neighbours so the joints run true, with worn corners. */
@@ -227,12 +229,12 @@ export function chunks(): Chunk[] {
       out.push({ area: f.area, x: (f.x0 + f.x1) / 2, y: Math.max(f.y0, f.y1) + (f.area === 'catedral' ? 6 : 1), z: (z0 + z1) / 2, r: Math.hypot(w + 4, (z1 - z0) / 2 + 2, f.area === 'catedral' ? 11 : 3), far: f.area === 'catedral' && !isRamp(f), inner: true, build(b, as) {
         for (const e of EDGES) if (e.floor === f) wallRun(b, e, z0 - (i === n - 1 ? 0.01 : 0), z1 + (i === 0 ? 0.01 : 0));
         for (const p of PROPS) if (p.x >= f.x0 && p.x <= f.x1 && inside(p.z) && (as !== 'far' || p.kind === 'pillar')) prop(b, p);
-        if (as === 'far') { flatFloor(b, f, z0, z1, 7); return; }
+        b.ground = true; if (as === 'far') { flatFloor(b, f, z0, z1, 7); return; }
         for (const s of BELLS) if (s.x >= f.x0 && s.x <= f.x1 && inside(s.z)) b.stamp(piece(`shrine${f.area}`, () => S.shrine(S.TONES[f.area])), mat(s.x, f.y0, s.z));
         for (const l of LEVERS) if (l.x >= f.x0 && l.x <= f.x1 && inside(l.z)) b.stamp(piece('lever', () => S.leverBase(S.TONES[f.area])), mat(l.x, f.y0, l.z, Math.PI / 2));
         if (as === 'cast') return;
         dressing(b, f, z0, z1);
-        if (isRamp(f)) stairs(b, f); else { flatFloor(b, f, z0, z1); if (f.id === 'adro') slabs(b, z0, z1); }
+        if (isRamp(f)) stairs(b, f); else { flatFloor(b, f, z0, z1); if (f.id === 'adro') slabs(b, z0, z1); } b.ground = false;
       } });
     }
   }

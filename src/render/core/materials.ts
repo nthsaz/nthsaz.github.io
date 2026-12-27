@@ -72,14 +72,11 @@ float fogAmount( vec3 wp, vec3 cam ) {
 vec3 applyFog( vec3 c, vec3 wp, vec3 cam ) { return mix( c, fogTint( unit( wp - cam ) ), fogAmount( wp, cam ) ); }
 `;
 
-/* per layer: tiles per metre, normal strength, colour contrast, roughness swing */
-const LAYER_TABLE = /* glsl */`
-const vec4 LP[16] = vec4[16](
-  vec4( 2.0, 0.35, 0.55, 0.3 ), vec4( 0.5, 1.0, 1.0, 0.8 ), vec4( 0.3333, 1.0, 1.0, 0.9 ), vec4( 0.6667, 1.0, 0.9, 0.5 ),
-  vec4( 1.0, 0.8, 1.0, 0.6 ), vec4( 2.0, 0.55, 0.95, 0.9 ), vec4( 2.0, 0.55, 0.7, 0.3 ), vec4( 1.3333, 0.9, 1.0, 0.5 ),
-  vec4( 0.2778, 0.7, 1.0, 1.0 ), vec4( 4.0, 0.5, 0.9, 0.7 ), vec4( 3.0, 1.0, 1.0, 0.4 ), vec4( 0.45, 1.0, 1.0, 0.8 ),
-  vec4( 0.8333, 1.0, 1.0, 0.4 ), vec4( 2.0, 0.35, 0.8, 0.9 ), vec4( 0.6, 0.9, 1.0, 0.4 ), vec4( 1.0, 0.0, 0.0, 0.0 ) );
-`;
+/** Per layer: tiles per metre, normal strength, colour contrast, roughness swing. A uniform array and never a constant one: some phone drivers wreck the whole vertex stage when a constant array is indexed by a variable. */
+const LAYERS = [
+  [2, 0.35, 0.55, 0.3], [0.5, 1, 1, 0.8], [0.3333, 1, 1, 0.9], [0.6667, 1, 0.9, 0.5], [1, 0.8, 1, 0.6], [2, 0.55, 0.95, 0.9], [2, 0.55, 0.7, 0.3], [1.3333, 0.9, 1, 0.5],
+  [0.2778, 0.7, 1, 1], [4, 0.5, 0.9, 0.7], [3, 1, 1, 0.4], [0.45, 1, 1, 0.8], [0.8333, 1, 1, 0.4], [2, 0.35, 0.8, 0.9], [0.6, 0.9, 1, 0.4], [1, 0, 0, 0],
+].map(v => new Vector4(...v));
 const BEND = /* glsl */`
 vec3 bendNormal( vec3 N, vec3 eye, vec2 uv, vec3 t ) {
   vec3 q0 = dFdx( eye ), q1 = dFdy( eye ); vec2 s0 = dFdx( uv ), s1 = dFdy( uv );
@@ -120,7 +117,7 @@ export interface UberUniforms {
   [k: string]: IUniform;
   /** rgb strength, power */
   uRim: IUniform<Vector4>; uFlash: IUniform<Vector4>;
-  /** amount 0..1, edge brightness, model height, unused */
+  /** amount 0..1, edge brightness, model height, how far it has faded into the distance */
   uDissolve: IUniform<Vector4>; uDissolveCol: IUniform<Color>;
   /** multiplies baked glow; colour override weight in uGlowCol alpha-less mix */
   uGlow: IUniform<number>;
@@ -143,12 +140,12 @@ export function createUber(G: Globals, kind: UberKind, q: Quality): UberMaterial
   m.u = u;
   setUberQuality(m, kind, q);
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, G, u);
+    Object.assign(sh.uniforms, G, u, { uLayer: { value: LAYERS } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec4 aTint; attribute vec4 aSurf;
 varying vec4 vTint; varying vec4 vSurf; varying vec4 vLayer; varying vec2 vTuv; varying vec3 vWp;
-${LAYER_TABLE}
+uniform vec4 uLayer[16];
 #ifndef K_WORLD
 varying vec3 vBind;
 #endif
@@ -165,7 +162,7 @@ ${GLSL_SAFE}
   transformed += transpose( im ) * w / dot( im[1], im[1] ); }
 #endif`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-vTint = vec4( pow( max( vec3( 1e-6 ), aTint.rgb ), vec3( 2.2 ) ), aTint.a ); vSurf = aSurf; vTuv = uv; vLayer = LP[ int( clamp( aSurf.x * 15.9375 + 0.01, 0.0, 15.0 ) ) ];
+vTint = vec4( pow( max( vec3( 1e-6 ), aTint.rgb ), vec3( 2.2 ) ), aTint.a ); vSurf = aSurf; vTuv = uv; vLayer = uLayer[ int( clamp( aSurf.x * 15.9375 + 0.01, 0.0, 15.0 ) ) ];
 #ifndef K_WORLD
 vBind = position;
 #endif
@@ -203,11 +200,11 @@ vec4 mic = mac.barg;
 #endif
 float run = noiseTex( vec2( ( vWp.x + vWp.z ) * 0.33, vWp.y * 0.045 ) ).r, tpx = fwidth( vTuv.x ) + fwidth( vTuv.y );
 vec3 gn = unit( cross( dFdx( vWp ), dFdy( vWp ) ) ); if ( dot( gn, vWp - cameraPosition ) > 0.0 ) gn = - gn;
-{ // masonry between the viewer and the wanderer, or against the lens, is screened away; the ground never is
+{ // masonry between the viewer and the wanderer, or against the lens, is screened away; floors and steps never are
   vec3 ca = vWp - cameraPosition, fa = uFocus.xyz - cameraPosition; float s = dot( ca, fa ) / max( dot( fa, fa ), 1e-4 );
   float keep = min( ramp( 0.4, 1.15, length( ca ) ), mix( 1.0, ramp( uFocus.w * 0.4, uFocus.w, length( ca - fa * clamp( s, 0.0, 1.0 ) ) ), ramp( 0.95, 0.82, s ) ) );
   keep = max( keep, step( vWp.y, uFocus.y - 1.05 ) );
-  gone = keep < 0.999 && keep < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+  gone = keep < 0.999 && fract( vSurf.x * 15.9375 + 0.01 ) < 0.8 && keep < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
 }
 if ( lay == 15 ) {
   float lead; bool lost; vec3 hue = leaded( vTuv, tpx, vSurf.y * 4.0, vTint.rg, lead, lost ); gone = gone || lost;
@@ -233,10 +230,12 @@ else {
 diffuseColor.rgb = clamp( alb, 0.0, 1.0 );
 #ifdef K_ACTOR
 float dis = 0.0;
+// a body right against the lens thins out instead of filling the picture, and so does one at the edge of sight
+gone = min( ramp( 0.45, 1.05, distance( vWp, cameraPosition ) ), 1.0 - uDissolve.w ) < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 0.999;
 if ( uDissolve.x > 0.0 ) {
   float dn = noiseTex( vBind.xy * 1.7 + vBind.z * 0.9 ).b * 0.62 + noiseTex( vBind.zy * 0.7 ).r * 0.38;
   float dv = dn * 0.55 + ( vBind.y / max( uDissolve.z, 0.1 ) ) * 0.45 - uDissolve.x * 1.12 + 0.06;
-  gone = dv < 0.0; dis = ramp( 0.09, 0.0, dv );
+  gone = gone || dv < 0.0; dis = ramp( 0.09, 0.0, dv );
 }
 #endif`)
       .replace('#include <color_fragment>', '')

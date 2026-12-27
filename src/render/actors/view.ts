@@ -134,7 +134,8 @@ export class ActorView {
   cutting = 0; readonly edgeA = new Vector3(); readonly edgeB = new Vector3(); heavy = false;
   /** a foot touched down at this spot this frame */
   stepped = false; readonly stepAt = new Vector3(); speed = 0;
-  gone = 0; readonly u: number; visible = true; readonly height: number; private dieT = -1;
+  /** 0 near, 1 lost in the distance */
+  fade = 0; gone = 0; readonly u: number; visible = true; readonly height: number; private dieT = -1;
 
   constructor(readonly id: number, readonly kind: ActorKind, a: Actor, private readonly x: ViewCtx) {
     this.look = LOOK[kind]; this.ghost = kind === 'echo';
@@ -274,7 +275,7 @@ export class ActorView {
     if (A.kind === 'dead') {
       this.dieT = t; const f = fallTime(this.u), start = player ? 1.5 : f * 0.92, len = player ? 1.4 : this.u > 1.6 ? 1.5 : 1.35; d = sat((t - start) / len); if (this.ghost) d = sat(t / 0.9);
     } else if (this.ghost && A.kind === 'intro') d = 1 - sat((t / A.dur) * 1.15);
-    this.gone = d; u.uDissolve.value.x = d; w.uDissolve.value.x = d > 0 ? sat(d * 1.4 - 0.1) : 0;
+    this.gone = d; u.uDissolve.value.w = w.uDissolve.value.w = this.fade; u.uDissolve.value.x = d; w.uDissolve.value.x = d > 0 ? sat(d * 1.4 - 0.1) : 0;
     if (this.arm) w.uDissolve.value.z = this.arm.tip;
     if (player) { const l = this.x.level; w.uSheen.value.set(1, 0.66, 0.32, l > 0 ? 0.05 + l * 0.05 : 0); }
     // shadows follow what is shown

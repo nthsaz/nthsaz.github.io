@@ -23,7 +23,7 @@ void main() {
   if ( k == 1 ) { // danger: a hot rim that is always there and a fill that closes in as the blow nears
     float rim = exp( - sq( ( r - 1.0 + 0.09 * px ) / ( 0.055 * px ) ) ) * 1.5, veins = ramp( 0.52, 0.44, abs( n.r - 0.5 ) * 6.0 + ( m.g - 0.5 ) * 0.5 ) * ramp( 1.0, 0.3, r );
     float fill = ramp( q + 0.03, q - 0.06 * px - 0.02, r ) * ( 0.16 + 0.24 * ramp( q - 0.35, q, r ) ), ticks = step( 0.8, sin( an * 12.0 + uTime * 1.4 ) ) * exp( - sq( ( r - 0.86 ) * 22.0 ) );
-    float beat = 0.8 + 0.2 * sin( uTime * ( 9.0 + q * 16.0 ) ); a = ( rim * beat + fill + veins * ( 0.15 + q * 0.6 ) + ticks * 0.8 ) * ramp( 0.0, 0.08, q ) * vA.z; s = 0.36 * ramp( 1.0, 0.9, r ) * vA.z; c = mix( c, vec3( 1.0, 0.86, 0.62 ), ramp( 0.8, 1.0, q ) * 0.5 );
+    float beat = 0.8 + 0.2 * sin( uTime * ( 9.0 + q * 16.0 ) ); a = ( rim * beat + fill + veins * ( 0.15 + q * 0.6 ) + ticks * 0.8 ) * ramp( 0.0, 0.08, q ) * vA.z; s = ( 0.46 + 0.22 * q ) * ramp( 1.0, 0.93, r ) * vA.z; c = mix( c, vec3( 1.0, 0.72, 0.4 ), ramp( 0.8, 1.0, q ) * 0.5 );
   } else if ( k == 2 ) { // travelling wave: q is the front, in radii
     float d = ( r - q ) * R; float head = exp( - sq( d / 0.16 ) ) * 2.4, tail = ( d < 0.0 ? exp( d * 0.95 ) : 0.0 ) * ( 0.25 + n.g * 0.8 ) * ( 0.45 + m.r * 0.7 ); a = ( head + tail * 0.8 ) * vA.z * ramp( 1.0, 0.88, r ); s = clamp( tail * 0.5, 0.0, 0.5 ) * vA.z;
   } else if ( k == 3 ) { // circle of old writing

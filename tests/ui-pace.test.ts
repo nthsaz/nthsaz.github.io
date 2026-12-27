@@ -52,6 +52,11 @@ describe('drawing resolution follows the device', () => {
     for (let i = 0; i < 4000; i++) p.frame(i % 40 === 0 ? .12 : i % 500 === 0 ? 5 : 1 / 60);
     expect(p.scale).toBe(1);
   });
+  it('goes straight to the lightest image on a device that crawls', () => {
+    const p = new Pace();
+    for (let i = 0; i < 5; i++) p.frame(1.2, .1);
+    expect([p.scale, p.stuck, p.crawling]).toEqual([.5, true, true]);
+  });
   it('starts over with a new quality level', () => {
     const p = new Pace();
     play(p, 20, k => .02 + .05 * k * k);

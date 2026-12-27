@@ -17,6 +17,10 @@ describe('shaders do not lean on what GLSL leaves undefined', () => {
     expect(hits).toEqual([]);
   });
 
+  it.each(all)('%s: no constant arrays, which some phone drivers cannot index', (_name, parts) => {
+    for (const t of parts) expect(t).not.toMatch(/\b(?:vec[234]|ivec[234]|mat[234]|float|int)\s*\[\s*\d*\s*\]\s*\(/);
+  });
+
   it.each(all)('%s: every colour written to the picture is finite and never negative', (_name, parts) => {
     const out = parts.flatMap(t => t.match(/gl_FragColor\s*=\s*[^;]+;/g) ?? []).filter(l => !/vec4\( 0\.0, 0\.0, 0\.0/.test(l));
     // the bloom chain and the final pass clamp what they read instead
@@ -29,6 +33,10 @@ describe('the shared material', () => {
   it('keeps its switches and hooks when cloned', () => {
     const m = createUber(createGlobals(null), 'ghost', 'media'), c = cloneUber(m);
     expect(c.defines).toEqual(m.defines); expect(c.defines).not.toBe(m.defines); expect(c.onBeforeCompile).toBe(m.onBeforeCompile); expect(c.customProgramCacheKey()).toBe(m.customProgramCacheKey());
+  });
+  it('reads its layers from a uniform array of sixteen', () => {
+    const m = createUber(createGlobals(null), 'actor', 'baixa'), sh = { uniforms: {} as Record<string, { value: unknown[] }>, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <lights_physical_pars_fragment>\n#include <lights_fragment_begin>' };
+    m.onBeforeCompile(sh as never, null as never); expect(sh.uniforms.uLayer.value).toHaveLength(16); expect(sh.vertexShader).toContain('uniform vec4 uLayer[16]'); expect(sh.vertexShader).toContain('vLayer = uLayer[');
   });
   it('builds its lighting without the half-float table', () => {
     const m = createUber(createGlobals(null), 'world', 'alta'), sh = { uniforms: {}, vertexShader: '#include <common>', fragmentShader: '#include <common>\n#include <lights_physical_pars_fragment>\n#include <lights_fragment_begin>' };

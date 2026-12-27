@@ -6,7 +6,7 @@ import { bakeAO, toGeometry } from '../core/bake';
 import { GLSL_COMMON, type Globals, type UberMaterial, createUber } from '../core/materials';
 import { GLSL_SAFE } from '../core/glsl';
 import { TAU, easeOut, hash, lerp, sat, smooth } from '../core/math';
-import { Builder, L, type V3, curve, ellipsoid, rock, surf, tube } from '../core/sculpt';
+import { Builder, L, type V3, box, curve, ellipsoid, surf, tube } from '../core/sculpt';
 import { WATER_Y } from '../world/water';
 import { D, type Decals } from './decals';
 import { P, type Particles } from './particles';
@@ -17,16 +17,16 @@ export const surfaceY = (y: number): number => (y < WATER_Y + 0.02 ? WATER_Y + 0
 
 /** A dead hand reaching out of the ground, palm towards -z. */
 function hand(): BufferGeometry {
-  const b = new Builder(), bone = surf(0xb8ab8c, L.BARK, 0.8), dirt = surf(0x4d4334, L.DIRT, 0.95);
+  const b = new Builder(), bone = surf(0xb8ab8c, L.BARK, 0.8), dirt = surf(0x2b2722, L.ROCK, 0.95), grime = surf(0x8f8266, L.BARK, 0.85);
   b.add(tube(curve([[-0.1, -0.9, 0.12], [-0.07, 0, 0.1], [-0.09, 0.75, 0.02]], 7), q => lerp(0.13, 0.085, q) + (q < 0.1 ? 0.04 : 0), 8), bone); b.add(tube(curve([[0.13, -0.9, 0.1], [0.1, 0, 0.1], [0.1, 0.75, 0.0]], 7), q => lerp(0.1, 0.07, q), 7), bone);
-  b.add(ellipsoid(0.24, 0.13, 0.13, 10, 7).move(0, 0.8, 0), bone);
+  b.add(ellipsoid(0.24, 0.13, 0.13, 10, 7).move(0, 0.8, 0), grime);
   for (let i = 0; i < 5; i++) { // fingers curl over whatever stands inside
     const thumb = i === 4, x = thumb ? -0.24 : -0.21 + i * 0.14, sp = thumb ? -0.62 : (i - 1.5) * 0.2, l = thumb ? 0.62 : [0.92, 1.05, 1.0, 0.82][i], y0 = thumb ? 0.86 : 1.24;
     if (!thumb) b.add(tube([[x * 0.55, 0.84, 0], [x, y0, 0.02]], 0.055, 6), bone);
     const p: V3[] = [[thumb ? -0.16 : x, thumb ? 0.86 : y0, 0.02], [x + sp * 0.34 * l, y0 + 0.36 * l, -0.06], [x + sp * 0.62 * l, y0 + 0.6 * l, -0.3 * l], [x + sp * 0.68 * l, y0 + 0.5 * l, -0.66 * l]];
     for (let k = 0; k < 3; k++) { b.add(tube([p[k], [(p[k][0] + p[k + 1][0]) / 2, (p[k][1] + p[k + 1][1]) / 2, (p[k][2] + p[k + 1][2]) / 2], p[k + 1]], q => (0.056 - k * 0.011) * (1 + Math.abs(q - 0.5) * 0.7) * (k === 2 ? 1.25 - q * 1.05 : 1), 6), bone); b.add(ellipsoid(0.064 - k * 0.01, 0.064 - k * 0.01, 0.064 - k * 0.01, 7, 5).move(...p[k]), bone); }
   }
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, k = 0.16 + hash(i, 3, 3) * 0.16; b.add(rock(k, k * 0.8, k, 300 + i, 1).move(Math.cos(a) * 0.42, -0.08, Math.sin(a) * 0.42), dirt); }
+  for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU + hash(i, 5, 3) * 0.4, k = 0.1 + hash(i, 3, 3) * 0.17, d = 0.34 + hash(i, 4, 3) * 0.24; b.add(box(k * 1.7, k * 0.7, k * 1.3, 0.02).rx(0.5 + hash(i, 6, 3) * 0.7).ry(-a).move(Math.cos(a) * d, 0.0, Math.sin(a) * d), dirt); }
   return toGeometry(bakeAO(b.bake(), { cells: 40, strength: 0.9 }));
 }
 
@@ -35,7 +35,7 @@ const MAXC = 14;
 export class HazardView {
   private readonly hands: InstancedMesh; private readonly arrows: InstancedMesh; private readonly mat: UberMaterial; private readonly cols: Mesh; private readonly colAt: InstancedBufferAttribute; private readonly colArg: InstancedBufferAttribute; private readonly waves: Mesh; private readonly waveAt: InstancedBufferAttribute; private readonly waveArg: InstancedBufferAttribute; private readonly mats: ShaderMaterial[] = []; private readonly orbs: Mesh; private readonly orbAt: InstancedBufferAttribute; private readonly orbHue: InstancedBufferAttribute; private acc = 0;
   constructor(scene: Scene, G: Globals, kits: Kits, q: Quality, private readonly px: Particles, private readonly dc: Decals, private readonly top: Decals) {
-    this.mat = createUber(G, 'item', q); this.mat.u.uRim.value.set(1.1, 0.42, 0.14, 2.2);
+    this.mat = createUber(G, 'item', q); this.mat.u.uRim.value.set(0.8, 0.3, 0.1, 3);
     this.hands = new InstancedMesh(hand(), this.mat, MAXC); this.arrows = new InstancedMesh(kits.arm('flecha').geo, this.mat, 12); for (const m of [this.hands, this.arrows]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.instanceMatrix.setUsage(DynamicDrawUsage); m.count = 0; m.visible = false; scene.add(m); }
     const inst = (g: BufferGeometry, n: number, k: string): InstancedBufferAttribute => { const a = new InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(DynamicDrawUsage); g.setAttribute(k, a); return a; };
     const end = `#include <tonemapping_fragment>
@@ -47,10 +47,10 @@ export class HazardView {
       vertexShader: /* glsl */`${GLSL_SAFE}
 attribute vec4 at, arg; varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF; void main() { float a = position.x * 6.28318; vec3 n = vec3( cos( a ), 0.0, sin( a ) ); float w = at.w * ( 0.72 + 0.28 * ( 1.0 - position.y ) * ( 1.0 - position.y ) ) * arg.z; vec3 p = at.xyz + n * w + vec3( 0.0, position.y * arg.y, 0.0 ); vUv = position.xy; vA = arg; vWp = p; vF = abs( dot( unit( cameraPosition.xz - p.xz ), n.xz ) ); gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
-varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF;
+varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF; uniform vec4 uFocus;
 void main() { float y = vUv.y; vec2 q = vec2( vUv.x * 1.5 + vA.w, y * 0.9 - uTime * 1.15 ); vec4 n = noiseTex( q ), m = noiseTex( q * vec2( 2.0, 1.7 ) + 0.4 );
   float f = n.g * 0.65 + m.r * 0.45 - y * 0.62 + 0.1, a = ramp( 0.24, 0.62, f ) * ramp( 0.0, 0.03, y + 0.02 ), hot = ramp( 0.5, 0.9, f + ( 1.0 - y ) * 0.2 );
-  float sh = 0.4 + 0.6 * power( share( 1.0 - vF ), 1.2 ) + 0.3 * vF * hot, k = vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ); vec3 c = mix( vec3( 1.0, 0.2, 0.03 ), vec3( 1.0, 0.62, 0.24 ), hot ) * a * ( 0.6 + hot * 1.05 ) * sh;
+  float sh = 0.4 + 0.6 * power( share( 1.0 - vF ), 1.2 ) + 0.3 * vF * hot, k = vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ); vec3 c = mix( vec3( 1.0, 0.17, 0.02 ), vec3( 1.0, 0.5, 0.13 ), hot ) * a * ( 0.42 + hot * 0.62 ) * sh; k *= mix( 0.22, 1.0, aside( vWp, cameraPosition, uFocus, 1.5 ) );
   gl_FragColor = vec4( sane( c * k ), min( 0.62, share( a * sh * k * 0.6 ) ) );
   ${end}
 }` });

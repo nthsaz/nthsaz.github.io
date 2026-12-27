@@ -10,6 +10,8 @@ vec3 unit( vec3 v ) { float l = dot( v, v ); return l > 1e-12 ? v * inversesqrt(
 vec2 unit( vec2 v ) { float l = dot( v, v ); return l > 1e-12 ? v * inversesqrt( l ) : vec2( 0.0, 1.0 ); }
 float turn( float y, float x ) { return abs( x ) + abs( y ) > 1e-6 ? atan( y, x ) : 0.0; }
 float share( float x ) { return min( 1.0, max( 0.0, x ) ); }
+/** 0 on the line between the lens and what it follows, 1 away from it: lets effects step aside. f: point and radius. */
+float aside( vec3 p, vec3 cam, vec4 f, float r ) { vec3 a = p - cam, b = f.xyz - cam; float s = dot( a, b ) / max( dot( b, b ), 1e-4 ); return max( ramp( r * 0.35, r, length( a - b * clamp( s, 0.0, 1.0 ) ) ), ramp( 0.9, 1.0, s ) ); }
 /** Last step of every colour. The order of the arguments matters: max( 0, NaN ) and min( 64, NaN ) both give the first one. */
 vec3 sane( vec3 c ) { return min( vec3( 64.0 ), max( vec3( 0.0 ), c ) ); }
 `;

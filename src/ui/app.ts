@@ -268,7 +268,7 @@ export class App implements Ctx {
   private lighten() {
     const v = this.settings.value;
     if (!this.pace.stuck || !v.autoQuality || v.quality === 'baixa' || !this.renderer || this.fatalEl) return;
-    this.settings.set({ quality: v.quality === 'alta' ? 'media' : 'baixa' });
+    this.settings.set({ quality: v.quality === 'alta' && !this.pace.crawling ? 'media' : 'baixa' });
     this.toast('A imagem ficou mais leve, para o jogo correr liso. Dá para mudar em Opções.', 6);
   }
   /** Equipment or pause, from any device, and only when the player is free to stop. */

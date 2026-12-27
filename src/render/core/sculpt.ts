@@ -458,6 +458,8 @@ export class Builder {
   private stamps: { b: Baked; m: Float32Array; tint: number }[] = [];
   /** applied to every part added afterwards */
   shade: Shade | null = null;
+  /** set while adding what is walked on: the see-through mask never opens there */
+  ground = false;
   constructor(readonly skinned = false) {}
   get verts(): number { return this.pos.length / 3; }
   get empty(): boolean { return !this.pos.length && !this.stamps.length; }
@@ -509,7 +511,7 @@ export class Builder {
           rgb[0] = col[0]; rgb[1] = col[1]; rgb[2] = col[2]; rgb[3] = s.e;
           if (shade) shade(px, py, pz, x, y, z, rgb);
           this.tint.push(clamp(rgb[0], 0, 1) * 255, clamp(rgb[1], 0, 1) * 255, clamp(rgb[2], 0, 1) * 255, (o.ao ?? 1) * 255);
-          this.srf.push(s.l * 16 + 8, s.r * 255, s.m * 255, clamp(rgb[3], 0, 1) * 255);
+          this.srf.push(s.l * 16 + (this.ground ? 15 : 8), s.r * 255, s.m * 255, clamp(rgb[3], 0, 1) * 255);
           if (this.skinned) {
             const b = o.bind ?? 0;
             w.fill(0);

@@ -8,7 +8,7 @@ import { ActorView, type ViewCtx } from './view';
 
 const ARMS: Partial<Record<ActorKind, ArmId[]>> = { penitente: ['castical'], lanceiro: ['partasana'], arqueiro: ['arco', 'flecha'], guardiao: ['maco'], coveiro: ['pa'], abadessa: ['foice_ines'], rei_badalo: ['badalo_rei'] };
 const BOSS = new Set<ActorKind>(['coveiro', 'abadessa', 'rei_badalo']);
-const near = 70, far = 90, ball = new Sphere(new Vector3(), 1);
+const near = 70, far = 90, SIGHT: Record<Quality, number> = { alta: 66, media: 58, baixa: 38 }, ball = new Sphere(new Vector3(), 1);
 
 /** Owns the visible body of every actor in the state. */
 export class Crowd {
@@ -24,7 +24,7 @@ export class Crowd {
   }
 
   update(st: GameState, time: number, dt: number, alpha: number, view: Frustum, cx: number, cz: number): void {
-    const x = this.ctx, p = st.player; x.time = time; x.dt = dt; x.alpha = alpha; x.level = p.weapon ? st.progress.weapons[p.weapon] ?? 0 : 0;
+    const x = this.ctx, p = st.player, sight = SIGHT[x.q]; x.time = time; x.dt = dt; x.alpha = alpha; x.level = p.weapon ? st.progress.weapons[p.weapon] ?? 0 : 0;
     const w = x.G.uWind.value; x.air.x = w.x; x.air.z = w.y; x.air.t = time;
     this.live.clear();
     let danger = st.lockId !== null || p.action.kind === 'attack' || p.action.kind === 'block' || p.action.kind === 'parry';
@@ -32,9 +32,10 @@ export class Crowd {
       const a = i < 0 ? p : st.actors[i], d = Math.hypot(a.x - p.x, a.z - p.z); let v = this.views.get(a.id);
       if (a !== p && a.aggro && a.action.kind !== 'dead' && a.kind !== 'echo' && d < 14) danger = true;
       if (v && (v.kind !== a.kind || (a !== p && d > far))) { v.dispose(); this.views.delete(a.id); v = undefined; }
-      if (!v) { if ((a !== p && d > near) || !this.ready(a, d)) continue; v = new ActorView(a.id, a.kind, a, x); this.views.set(a.id, v); }
+      if (!v) { if ((a !== p && d > near) || !this.ready(a, d)) continue; v = new ActorView(a.id, a.kind, a, x); this.views.set(a.id, v); if (d > sight - 5) v.fade = 1; }
       this.live.add(a.id);
       if (a === p) this.player = v;
+      const veil = a !== p && !BOSS.has(a.kind) && d > sight ? 1 : 0; v.fade += Math.max(-dt * 1.8, Math.min(dt * 1.8, veil - v.fade)); if (v.fade >= 1) { if (v.visible) v.setVisible(false); continue; }
       ball.center.set(a.x, a.y + a.height * 0.6, a.z); ball.radius = a.height * 1.25 + 0.6;
       const seen = view.intersectsSphere(ball), cd = Math.hypot(a.x - cx, a.z - cz);
       if (!seen && d > 13 && a !== p) { if (v.visible) v.setVisible(false); continue; }

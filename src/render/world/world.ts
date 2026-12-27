@@ -6,7 +6,7 @@ import type { Quality } from '../api';
 import { toGeometry } from '../core/bake';
 import { GLSL_SAFE } from '../core/glsl';
 import { GLSL_COMMON, type Globals, type UberMaterial, createUber, setUberQuality } from '../core/materials';
-import { clamp, damp, hash, smooth } from '../core/math';
+import { damp, smooth } from '../core/math';
 import { CAST } from '../core/mirror';
 import { Builder, setDetail } from '../core/sculpt';
 import { type Chunk, type Copy, LAMPS, type Lamp, chunks, dropPieces } from './layout';
@@ -32,8 +32,8 @@ class Fires {
     this.lamps = LAMPS; const g = new InstancedBufferGeometry(), n = this.lamps.length * 2, at = new Float32Array(n * 4), hue = new Float32Array(n * 4);
     g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.lamps.forEach((l, i) => {
-      const fire = l.kind === 'fire'; at.set([l.x, l.y + (fire ? 0.12 : l.kind === 'shrine' ? 0.42 : 0), l.z - (l.kind === 'shrine' ? 0.5 : 0), fire ? 1.35 : 0], i * 8); hue.set([1, 0.5, 0.16, 1], i * 8);
-      at.set([l.x, l.y - (fire ? 0.1 : 0), l.z, -(fire ? 4.6 : l.kind === 'shrine' ? 4.4 : 2.6)], i * 8 + 4); const c = new Color(l.color); hue.set([c.r, c.g, c.b, fire ? 0.2 : l.kind === 'shrine' ? 0.2 : 0.14], i * 8 + 4);
+      const fire = l.kind === 'fire'; at.set([l.x, l.y + (fire ? -0.5 : l.kind === 'shrine' ? 0.42 : 0), l.z - (l.kind === 'shrine' ? 0.5 : 0), fire ? 1.35 : 0], i * 8); hue.set([1, 0.5, 0.16, 1], i * 8);
+      at.set([l.x, l.y - (fire ? 0.3 : 0), l.z, -(fire ? 4.6 : l.kind === 'shrine' ? 4.4 : 2.6)], i * 8 + 4); const c = new Color(l.color); hue.set([c.r, c.g, c.b, fire ? 0.2 : l.kind === 'shrine' ? 0.2 : 0.14], i * 8 + 4);
     });
     g.setAttribute('at', new InstancedBufferAttribute(at, 4)); g.setAttribute('hue', this.on = new InstancedBufferAttribute(hue, 4)); g.instanceCount = n;
     this.mat = new ShaderMaterial({
@@ -111,8 +111,8 @@ export class World {
     for (const p of this.points) { p.k = damp(p.k, p.lamp ? 1 : 0, 3, dt); if (!p.lamp && p.k < 0.02) p.k = 0; const l = p.lamp, id = l ? l.x * 0.7 + l.z : 0; p.light.intensity = p.k * (l ? l.power * (0.88 + 0.08 * Math.sin(time * 8.7 + id) + 0.05 * Math.sin(time * 13.1 + id * 2)) : p.light.intensity * 0.9); }
     this.fires.update(st.progress.bells);
     const far = this.q === 'baixa' ? 48 : 82, swap = this.q === 'alta' ? 46 : this.q === 'media' ? 38 : 18; for (const q of this.slabs) if (q.mesh) { const d = Math.hypot(q.c.x - cx, q.c.z - cz) - q.c.r; q.mesh.visible = d < (q.lo ? swap : far); if (q.lo) q.lo.visible = d >= swap && (!q.c.inner || d < (this.q === 'baixa' ? 78 : 96)); }
-    this.clouds.mesh.visible = cz < -120; this.water.mesh.visible = cz > -330; this.growth.update(cz); this.shafts.update(cz); G.uFoot.value.set(fx, fy, fz, 0);
-    this.live.update(st, time, dt, fx, fz, cz); void clamp; void hash;
+    this.clouds.mesh.visible = cz < -120; this.water.mesh.visible = cz > -330; this.growth.update(cx, cz); this.shafts.update(cz); G.uFoot.value.set(fx, fy, fz, 0);
+    this.live.update(st, time, dt, fx, fz, cz);
   }
   /** Height of the still surface around the viewer, if there is one worth a reflection. */
   mirrorY(z: number): number | null { return z < -20 && z > -130 ? WATER_Y : z < -142 && z > -254 ? 4 : null; }
