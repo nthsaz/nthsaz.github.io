@@ -20,5 +20,5 @@ As demais ferramentas em `package.json` só constroem e testam o jogo e não sã
 
 ## Antes de vender ou publicar em lojas
 
-- Pesquise o nome **O Último Dobre** na base de marcas do [INPI](https://www.gov.br/inpi) e nas lojas. Esta checagem ainda não foi feita.
+- Pesquise o nome **O Último Dobre** na base de marcas do [INPI](https://www.gov.br/inpi). Uma busca simples na web em 27/12/2026 não achou jogo, livro, filme ou marca com esse nome, mas ela não substitui a pesquisa oficial.
 - Troque a chave de teste do Android (`android/app/teste.keystore`), que é pública, por uma chave particular sua.

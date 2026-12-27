@@ -1,0 +1,71 @@
+# Builds the installers for Windows, Linux and Android.
+# Runs when that file (or the packaging itself) changes, or by hand in the Actions tab.
+name: Aplicativos
+on:
+  workflow_dispatch:
+  push:
+    paths: [package.json, 'desktop/**', 'android/**', capacitor.config.json, .github/workflows/apps.yml]
+permissions:
+  contents: read
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  jogo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - uses: actions/upload-artifact@v7
+        with: { name: dist, path: dist, if-no-files-found: error }
+
+  computador:
+    needs: jogo
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, alvo: --win }
+          - { os: ubuntu-latest, alvo: --linux }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: { name: dist, path: dist }
+      - run: npx electron-builder --config desktop/builder.json ${{ matrix.alvo }} --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            release/ultimo-dobre-*.exe
+            release/ultimo-dobre-*.AppImage
+
+  android:
+    needs: jogo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: { name: dist, path: dist }
+      - run: npx cap sync android
+      - run: ./gradlew --no-daemon assembleRelease
+        working-directory: android
+      - run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/release/app-release.apk "release/ultimo-dobre-$(node -p "require('./package.json').version")-android.apk"
+      - uses: actions/upload-artifact@v7
+        with: { name: app-android, path: release/*.apk, if-no-files-found: error }
