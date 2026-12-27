@@ -9,7 +9,7 @@ export const TONES: Record<'adro' | 'necropole' | 'catedral' | 'campanario', Ton
   catedral: { stone: 0x9b9890, dark: 0x74726f, trim: 0xb5b0a4 }, campanario: { stone: 0x9a97a0, dark: 0x6d6a78, trim: 0xb4afb2 },
 };
 const blocks = (c: number, r = 0.82): Surf => surf(c, L.BLOCKS, r), smoothStone = (c: number, r = 0.74): Surf => surf(c, L.ROCK, r);
-export const BRONZE = surf(0x9a7238, L.METAL, 0.42, 1), PATINA = surf(0x54786a, L.METAL, 0.72, 0.55), IRON = surf(0x34373c, L.METAL, 0.55, 0.85), WAX = surf(0xe9dcc0, L.PLAIN, 0.5, 0, 0.1), FLAME = surf(0xffb14e, L.PLAIN, 1, 0, 1), WOOD = surf(0x5a4735, L.WOOD, 0.85);
+export const BRONZE = surf(0x9a7238, L.METAL, 0.42, 1), PATINA = surf(0x54786a, L.METAL, 0.72, 0.55), IRON = surf(0x34373c, L.METAL, 0.55, 0.85), WAX = surf(0xd8c49c, L.PLAIN, 0.5, 0, 0.045), FLAME = surf(0xffa23c, L.PLAIN, 1, 0, 0.62), WOOD = surf(0x5a4735, L.WOOD, 0.85);
 
 /** Distant copies leave out wax, emblems, bars and loose stones. What only throws a shadow leaves out glass as well. */
 let plain = false, solid = false;

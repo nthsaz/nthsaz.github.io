@@ -4,6 +4,7 @@ import type { Kits } from '../actors/kits';
 import type { Quality } from '../api';
 import { bakeAO, toGeometry } from '../core/bake';
 import { GLSL_COMMON, type Globals, type UberMaterial, createUber } from '../core/materials';
+import { GLSL_SAFE } from '../core/glsl';
 import { TAU, easeOut, hash, lerp, sat, smooth } from '../core/math';
 import { Builder, L, type V3, curve, ellipsoid, rock, surf, tube } from '../core/sculpt';
 import { WATER_Y } from '../world/water';
@@ -43,13 +44,14 @@ export class HazardView {
     const cg = new InstancedBufferGeometry(), cp: number[] = [], ci: number[] = [], S = 20; for (let j = 0; j <= 6; j++) for (let i = 0; i <= S; i++) cp.push(i / S, j / 6, 0); for (let j = 0; j < 6; j++) for (let i = 0; i < S; i++) { const a = j * (S + 1) + i; ci.push(a, a + 1, a + S + 2, a, a + S + 2, a + S + 1); }
     cg.setAttribute('position', new BufferAttribute(new Float32Array(cp), 3)); cg.setIndex(ci); this.colAt = inst(cg, MAXC, 'at'); this.colArg = inst(cg, MAXC, 'arg'); cg.instanceCount = 0;
     const cm = new ShaderMaterial({ uniforms: { ...G }, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
-      vertexShader: /* glsl */`attribute vec4 at, arg; varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF; void main() { float a = position.x * 6.28318; vec3 n = vec3( cos( a ), 0.0, sin( a ) ); float w = at.w * ( 0.72 + 0.28 * pow( 1.0 - position.y, 2.0 ) ) * arg.z; vec3 p = at.xyz + n * w + vec3( 0.0, position.y * arg.y, 0.0 ); vUv = position.xy; vA = arg; vWp = p; vF = abs( dot( normalize( cameraPosition.xz - p.xz ), n.xz ) ); gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
+      vertexShader: /* glsl */`${GLSL_SAFE}
+attribute vec4 at, arg; varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF; void main() { float a = position.x * 6.28318; vec3 n = vec3( cos( a ), 0.0, sin( a ) ); float w = at.w * ( 0.72 + 0.28 * ( 1.0 - position.y ) * ( 1.0 - position.y ) ) * arg.z; vec3 p = at.xyz + n * w + vec3( 0.0, position.y * arg.y, 0.0 ); vUv = position.xy; vA = arg; vWp = p; vF = abs( dot( unit( cameraPosition.xz - p.xz ), n.xz ) ); gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vUv; varying vec4 vA; varying vec3 vWp; varying float vF;
 void main() { float y = vUv.y; vec2 q = vec2( vUv.x * 1.5 + vA.w, y * 0.9 - uTime * 1.15 ); vec4 n = noiseTex( q ), m = noiseTex( q * vec2( 2.0, 1.7 ) + 0.4 );
-  float f = n.g * 0.65 + m.r * 0.45 - y * 0.62 + 0.1, a = smoothstep( 0.24, 0.62, f ) * smoothstep( 0.0, 0.03, y + 0.02 ), hot = smoothstep( 0.5, 0.9, f + ( 1.0 - y ) * 0.2 );
-  float sh = 0.4 + 0.6 * pow( 1.0 - vF, 1.2 ) + 0.3 * vF * hot, k = vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ); vec3 c = mix( vec3( 1.0, 0.2, 0.03 ), vec3( 1.0, 0.62, 0.24 ), hot ) * a * ( 0.6 + hot * 1.05 ) * sh;
-  gl_FragColor = vec4( c * k, min( 0.62, a * sh * k * 0.6 ) );
+  float f = n.g * 0.65 + m.r * 0.45 - y * 0.62 + 0.1, a = ramp( 0.24, 0.62, f ) * ramp( 0.0, 0.03, y + 0.02 ), hot = ramp( 0.5, 0.9, f + ( 1.0 - y ) * 0.2 );
+  float sh = 0.4 + 0.6 * power( share( 1.0 - vF ), 1.2 ) + 0.3 * vF * hot, k = vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ); vec3 c = mix( vec3( 1.0, 0.2, 0.03 ), vec3( 1.0, 0.62, 0.24 ), hot ) * a * ( 0.6 + hot * 1.05 ) * sh;
+  gl_FragColor = vec4( sane( c * k ), min( 0.62, share( a * sh * k * 0.6 ) ) );
   ${end}
 }` });
     this.cols = new Mesh(cg, cm);
@@ -61,8 +63,8 @@ void main() { float y = vUv.y; vec2 q = vec2( vUv.x * 1.5 + vA.w, y * 0.9 - uTim
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vUv; varying vec4 vA; varying vec3 vWp;
 void main() { float y = vUv.y; vec4 n = noiseTex( vec2( vUv.x * 7.0, y * 0.5 - uTime * 0.7 ) ), m = noiseTex( vec2( vUv.x * 17.0 + 0.3, y * 0.8 - uTime * 1.1 ) );
-  float f = n.g * 0.7 + m.r * 0.4 - y * 0.85 + 0.16, a = smoothstep( 0.2, 0.6, f ); vec3 c = mix( vec3( 1.0, 0.24, 0.05 ), vec3( 1.0, 0.8, 0.5 ), smoothstep( 0.45, 0.9, f ) ) * a * ( 0.5 + pow( 1.0 - y, 3.0 ) * 2.2 );
-  float k = vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ); gl_FragColor = vec4( c * k, a * 0.55 * k );
+  float f = n.g * 0.7 + m.r * 0.4 - y * 0.85 + 0.16, a = ramp( 0.2, 0.6, f ); vec3 c = mix( vec3( 1.0, 0.24, 0.05 ), vec3( 1.0, 0.8, 0.5 ), ramp( 0.45, 0.9, f ) ) * a * ( 0.5 + power( 1.0 - y, 3.0 ) * 2.2 );
+  float k = vA.x * ( 1.0 - fogAmount( vWp, cameraPosition ) ); gl_FragColor = vec4( sane( c * k ), share( a * 0.55 * k ) );
   ${end}
 }` });
     this.waves = new Mesh(wg, wm);
@@ -72,8 +74,8 @@ void main() { float y = vUv.y; vec4 n = noiseTex( vec2( vUv.x * 7.0, y * 0.5 - u
       vertexShader: /* glsl */`attribute vec4 at, hue; varying vec2 vP; varying vec4 vH; varying vec3 vWp; void main() { vP = position.xy; vH = hue; vWp = at.xyz; vec4 m = viewMatrix * vec4( at.xyz, 1.0 ); m.xy += position.xy * at.w; gl_Position = projectionMatrix * m; }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vP; varying vec4 vH; varying vec3 vWp;
-void main() { float r = length( vP ), an = atan( vP.y, vP.x ); float n = noiseTex( vec2( an * 0.318, r * 0.5 - uTime * 0.6 ) ).g; float core = smoothstep( 0.3, 0.2, r ), sh = smoothstep( 0.42 + n * 0.3, 0.2, r ), halo = pow( max( 0.0, 1.0 - r ), 2.4 );
-  vec3 c = mix( vH.rgb, vec3( 1.0, 0.95, 0.85 ), core * 0.85 ) * ( core * 3.2 + sh * 1.3 + halo * 0.8 ); float k = 1.0 - fogAmount( vWp, cameraPosition ); gl_FragColor = vec4( c * k * vH.a, core * 0.7 * k * vH.a );
+void main() { float r = length( vP ), an = turn( vP.y, vP.x ); float n = noiseTex( vec2( an * 0.318, r * 0.5 - uTime * 0.6 ) ).g; float core = ramp( 0.3, 0.2, r ), sh = ramp( 0.42 + n * 0.3, 0.2, r ), halo = power( max( 0.0, 1.0 - r ), 2.4 );
+  vec3 c = mix( vH.rgb, vec3( 1.0, 0.95, 0.85 ), core * 0.85 ) * ( core * 3.2 + sh * 1.3 + halo * 0.8 ); float k = 1.0 - fogAmount( vWp, cameraPosition ); gl_FragColor = vec4( sane( c * k * vH.a ), share( core * 0.7 * k * vH.a ) );
   ${end}
 }` });
     this.orbs = new Mesh(og, om); this.mats.push(cm, wm, om);

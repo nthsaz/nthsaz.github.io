@@ -98,14 +98,23 @@ function stairs(b: Builder, f: Floor): void {
   b.occludeLast((x, y, z) => occlusion(x, z) * lerp(0.55, 1, smooth(-0.17, 0, y - treadY(f, Math.min(n - 1, Math.max(0, Math.floor((f.z1 - z) / d)))))), n * 3);
 }
 
-/** Irregular slabs sunk in the churchyard turf. */
+/** Irregular slabs sunk in the churchyard turf: each one is the cell around its site, clipped against its neighbours so the joints run true, with worn corners. */
 function slabs(b: Builder, z0: number, z1: number): void {
-  const s = surf(0x8f938e, L.ROCK, 0.72), cell = 0.92;
-  for (let j = Math.floor(z0 / cell); j * cell < z1; j++) for (let i = -9; i <= 9; i++) {
-    const x = (i + (j % 2 ? 0.5 : 0)) * cell + (hash(i, j, 1) - 0.5) * 0.24, z = j * cell + (hash(i, j, 2) - 0.5) * 0.24; if (z < z0 || z >= z1) continue;
-    const d = pathDist(x, z); if (d > -0.05 + hash(i, j, 3) * 0.35 || Math.abs(x) > 17 || Math.abs(z) > 17.6 || Math.hypot(x, z) < 0.75) continue;
-    const n = 6 + Math.floor(hash(i, j, 4) * 2), o: [number, number][] = []; for (let k = 0; k < n; k++) { const a = (k / n) * TAU + hash(i, j, 5), r = cell * (0.45 + hash(i * 7 + k, j, 6) * 0.11); o.push([Math.cos(a) * r, Math.sin(a) * r]); }
-    b.add(prism(o, 0.14, 0.022).rx(-Math.PI / 2).rz((hash(i, j, 8) - 0.5) * 0.02).move(x, -0.072 - hash(i, j, 9) * 0.008, z), s); b.occludeLast((px, _py, pz) => occlusion(px, pz));
+  const cell = 0.98, site = (i: number, j: number): [number, number] => [(i + (j & 1 ? 0.5 : 0) + (hash(i, j, 1) - 0.5) * 0.62) * cell, (j + (hash(i, j, 2) - 0.5) * 0.62) * cell];
+  for (let j = Math.floor(z0 / cell) - 1; j * cell < z1 + 1; j++) for (let i = -9; i <= 9; i++) {
+    const [x, z] = site(i, j); if (z < z0 || z >= z1) continue;
+    const d = pathDist(x, z); if (d > hash(i, j, 3) * 0.3 - 0.04 || Math.abs(x) > 17 || Math.abs(z) > 17.6 || Math.hypot(x, z) < 0.75 || hash(i, j, 11) < 0.05) continue;
+    let o: [number, number][] = []; for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU + hash(i, j, 5) * 6, r = cell * (0.6 + hash(i * 7 + k, j, 6) * 0.14); o.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      if (!di && !dj) continue; const [qx, qz] = site(i + di, j + dj), nx = qx - x, nz = qz - z, l = Math.hypot(nx, nz) || 1, lim = l / 2 - 0.026 - hash(i + di + i, j + dj + j, 12) * 0.022, out: [number, number][] = [];
+      // the outline is drawn in x, -z because the slab is turned face up below
+      for (let k = 0; k < o.length; k++) { const p = o[k], q = o[(k + 1) % o.length], a = (p[0] * nx - p[1] * nz) / l - lim, c = (q[0] * nx - q[1] * nz) / l - lim; if (a <= 0) out.push(p); if (a < 0 !== c < 0) { const t = a / (a - c); out.push([lerp(p[0], q[0], t), lerp(p[1], q[1], t)]); } }
+      o = out; if (o.length < 3) break;
+    }
+    if (o.length < 3) continue; const worn: [number, number][] = [];
+    for (let k = 0; k < o.length; k++) { const p = o[(k + o.length - 1) % o.length], q = o[k], r = o[(k + 1) % o.length], lp = Math.hypot(p[0] - q[0], p[1] - q[1]), lr = Math.hypot(r[0] - q[0], r[1] - q[1]), cut = 0.05 + hash(i * 5 + k, j, 13) * 0.05; if (lp < 0.07) continue; const a = Math.min(0.45, cut / lp), c = Math.min(0.45, cut / Math.max(lr, 0.01)); worn.push([lerp(q[0], p[0], a), lerp(q[1], p[1], a)], [lerp(q[0], r[0], c), lerp(q[1], r[1], c)]); }
+    if (worn.length < 5) continue; const t = 0.8 + hash(i, j, 14) * 0.34, ch = (h: number, w: number): number => Math.min(255, Math.round(h * t * w));
+    b.add(prism(worn, 0.14, 0.02).rx(-Math.PI / 2).rz((hash(i, j, 8) - 0.5) * 0.03).move(x, -0.078 + hash(i, j, 9) * 0.02, z), surf((ch(0x74, 1) << 16) | (ch(0x79, 1) << 8) | ch(0x73, 0.98 + hash(i, j, 15) * 0.08), L.ROCK, 0.76)); b.occludeLast((px, _py, pz) => occlusion(px, pz));
   }
 }
 

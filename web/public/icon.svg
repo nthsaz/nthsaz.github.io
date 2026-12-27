@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The cracked bell seen from below, with the clapper off centre: the O of the title. -->
+  <defs>
+    <radialGradient id="ground" cx=".46" cy=".5" r=".72"><stop offset="0" stop-color="#25363b"/><stop offset="1" stop-color="#0b1113"/></radialGradient>
+    <linearGradient id="lip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f3e6"/><stop offset="1" stop-color="#a7b3a9"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ffd58a" stop-opacity=".95"/><stop offset=".42" stop-color="#ffb04e" stop-opacity=".34"/><stop offset="1" stop-color="#ffb04e" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect id="plate" width="512" height="512" rx="108" fill="url(#ground)"/>
+  <circle cx="256" cy="256" r="164" fill="none" stroke="url(#lip)" stroke-width="48"/>
+  <circle cx="256" cy="256" r="119" fill="none" stroke="#c39a5f" stroke-width="10"/>
+  <circle cx="224" cy="276" r="146" fill="url(#glow)"/>
+  <circle cx="224" cy="276" r="40" fill="#ffc46b"/>
+  <path d="M365 97 350 116 375 138 338 160 345 187" fill="none" stroke="#0b1113" stroke-width="17" stroke-linejoin="bevel"/>
+</svg>

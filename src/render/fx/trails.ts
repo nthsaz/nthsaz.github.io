@@ -19,9 +19,9 @@ export class Trails {
       vertexShader: `attribute vec4 inf, hue; varying vec4 vI, vH; varying vec3 vWp; void main() { vI = inf; vH = hue; vWp = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec4 vI, vH; varying vec3 vWp;
-void main() { float u = vI.x, a = vI.y; if ( a <= 0.001 ) discard; float n = noiseTex( vec2( vI.z * 0.9, u * 0.35 ) ).r;
-  float edge = smoothstep( 1.0, 0.93, u ) * ( exp( - ( 1.0 - u ) * 9.0 ) * 1.5 + pow( u, 2.0 ) * 0.42 ) * ( 0.55 + n * 0.8 );
-  gl_FragColor = vec4( vH.rgb * edge * a * a * vH.a * ( 1.0 - fogAmount( vWp, cameraPosition ) ), 1.0 );
+void main() { float u = vI.x, a = vI.y, n = noiseTex( vec2( vI.z * 0.9, u * 0.35 ) ).r; if ( a <= 0.001 ) discard;
+  float edge = ramp( 1.0, 0.93, u ) * ( exp( - ( 1.0 - u ) * 9.0 ) * 1.5 + sq( u ) * 0.42 ) * ( 0.55 + n * 0.8 );
+  gl_FragColor = vec4( sane( vH.rgb * edge * a * a * vH.a * ( 1.0 - fogAmount( vWp, cameraPosition ) ) ), 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

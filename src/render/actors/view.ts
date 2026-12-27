@@ -3,8 +3,9 @@ import type { Actor, ActorKind, ShieldId } from '../../shared/types';
 import { TICK } from '../../shared/types';
 import type { Quality } from '../api';
 import { DEG, clamp, damp, dampAngle, lerpAngle, sat, smooth, wrapPi } from '../core/math';
-import { type Globals, type UberMaterial, createUber } from '../core/materials';
+import { type Globals, type UberMaterial, createUber, cloneUber } from '../core/materials';
 import type { ArmId } from '../items/weapons';
+import { CAST } from '../core/mirror';
 import { visibleY } from '../world/ground';
 import { Animator, fallTime } from './animator';
 import { Body, GAIT, type Gait } from './body';
@@ -41,8 +42,6 @@ class FlatSkeleton extends Skeleton {
   override update(): void { if (this.boneTexture) this.boneTexture.needsUpdate = true; }
 }
 const IDENT = new Matrix4();
-/** Layer that only the sun's shadow camera sees; the world uses the same one. */
-const CAST = 2;
 const mT = new Matrix4(), mR = new Matrix4(), mA = new Matrix4(), q1 = new Quaternion(), q2 = new Quaternion(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), one = new Vector3(1, 1, 1);
 const ax = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) };
 
@@ -56,7 +55,7 @@ export class Skin {
     this.mesh.castShadow = false; this.mesh.receiveShadow = !ghost; this.mesh.renderOrder = order;
     if (!ghost) { const c = this.cast = new SkinnedMesh(kit.lo, mat); c.bind(this.sk, IDENT); c.castShadow = true; c.frustumCulled = false; c.matrixAutoUpdate = false; c.layers.set(CAST); }
     if (ghost) { // depth first, so only the front of the ghost is seen
-      const m = mat.clone() as UberMaterial; m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey; m.colorWrite = false; m.transparent = true;
+      const m = cloneUber(mat); m.colorWrite = false; m.transparent = true;
       this.shell = new SkinnedMesh(kit.geo, m); this.shell.bind(this.sk, IDENT); this.shell.renderOrder = order - 1; this.shell.frustumCulled = false; this.shell.matrixAutoUpdate = false;
     }
     this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false;

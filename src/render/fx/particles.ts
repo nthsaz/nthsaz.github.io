@@ -18,12 +18,12 @@ export class Particles {
       vertexShader: /* glsl */`attribute vec4 a0, a1, a2, a3, a4; uniform float uNow; uniform vec3 uHome; uniform vec4 uWind;
 varying vec2 vP; varying vec4 vC; varying vec4 vI; varying vec3 vWp;
 void main() {
-  float age = uNow - a0.w, k = age / a1.w; if ( k < 0.0 || k >= 1.0 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }
+  float age = uNow - a0.w, k = age / max( a1.w, 0.001 ); if ( k < 0.0 || k >= 1.0 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }
   float dr = a3.w; float s = dr > 0.001 ? ( 1.0 - exp( - dr * age ) ) / dr : age;
   vec3 p = a0.xyz + a1.xyz * s + vec3( 0.0, 0.5 * a3.z * age * age, 0.0 ), v = a1.xyz * exp( - dr * age ) + vec3( 0.0, a3.z * age, 0.0 );
   if ( a4.x > 1.5 && a4.x < 3.5 ) { p.xz += uWind.xy * age * 0.35; p += vec3( sin( age * 2.1 + a4.w * 40.0 ), 0.0, cos( age * 1.7 + a4.w * 31.0 ) ) * 0.1 * min( age, 1.0 ); }
-  if ( a4.x > 5.5 && a4.x < 6.5 ) { float h = smoothstep( 0.12, 1.0, k ); h = h * h * ( 3.0 - 2.0 * h ); vec3 to = mix( p, uHome, h ); v = ( uHome - p ) * 2.0 * h + v * ( 1.0 - h ); p = to + vec3( sin( k * 9.0 + a4.w * 50.0 ), sin( k * 7.0 + a4.w * 80.0 ), cos( k * 8.0 + a4.w * 60.0 ) ) * 0.28 * ( 1.0 - h ); }
-  float grow = a4.x > 3.5 && a4.x < 5.5 ? 1.0 - pow( 1.0 - k, 3.0 ) : sqrt( k ); float size = mix( a3.x, a3.y, grow );
+  if ( a4.x > 5.5 && a4.x < 6.5 ) { float h = clamp( ( k - 0.12 ) / 0.88, 0.0, 1.0 ); h = h * h * ( 3.0 - 2.0 * h ); h = h * h * ( 3.0 - 2.0 * h ); vec3 to = mix( p, uHome, h ); v = ( uHome - p ) * 2.0 * h + v * ( 1.0 - h ); p = to + vec3( sin( k * 9.0 + a4.w * 50.0 ), sin( k * 7.0 + a4.w * 80.0 ), cos( k * 8.0 + a4.w * 60.0 ) ) * 0.28 * ( 1.0 - h ); }
+  float grow = a4.x > 3.5 && a4.x < 5.5 ? 1.0 - ( 1.0 - k ) * ( 1.0 - k ) * ( 1.0 - k ) : sqrt( max( k, 0.0 ) ); float size = mix( a3.x, a3.y, grow );
   vec4 mv = viewMatrix * vec4( p, 1.0 ); vec2 q = position.xy; vP = q; float ro = a4.y + a4.z * age;
   if ( a4.x > 0.5 && a4.x < 1.5 || a4.x > 6.5 ) { vec2 d = ( viewMatrix * vec4( v, 0.0 ) ).xy; float l = length( d ); d = l > 0.001 ? d / l : vec2( 0.0, 1.0 ); float st = size * ( 1.0 + min( l * 0.55, a4.x > 6.5 ? 1.5 : 9.0 ) ); mv.xy += d * q.y * st + vec2( d.y, - d.x ) * q.x * size; }
   else mv.xy += vec2( q.x * cos( ro ) - q.y * sin( ro ), q.x * sin( ro ) + q.y * cos( ro ) ) * size;
@@ -33,17 +33,17 @@ void main() {
 varying vec2 vP; varying vec4 vC; varying vec4 vI; varying vec3 vWp;
 void main() {
   float r = length( vP ), k = vI.y, a = 0.0; int t = int( vI.x + 0.5 ); vec3 c = vC.rgb;
-  float fade = 1.0 - k;
-  if ( t == 0 || t == 6 ) { a = pow( max( 0.0, 1.0 - r ), 2.0 ) + smoothstep( 0.34, 0.12, r ) * 0.8; a *= smoothstep( 0.0, 0.08, k ) * smoothstep( 1.0, 0.55, k ); }
+  float fade = share( 1.0 - k ); vec4 n = noiseTex( t == 3 ? vP * 0.12 + vI.z * 9.0 : vP * 0.22 + vI.z * 7.0 );
+  if ( t == 0 || t == 6 ) { a = sq( max( 0.0, 1.0 - r ) ) + ramp( 0.34, 0.12, r ) * 0.8; a *= ramp( 0.0, 0.08, k ) * ramp( 1.0, 0.55, k ); }
   else if ( t == 1 ) { a = max( 0.0, 1.0 - abs( vP.x ) ) * max( 0.0, 1.0 - abs( vP.y ) ); a = a * a * 2.2 * fade; c *= 1.0 + fade; }
-  else if ( t == 2 ) { vec4 n = noiseTex( vP * 0.22 + vI.z * 7.0 ); a = smoothstep( 1.0, 0.25, r + ( n.r - 0.5 ) * 0.9 + ( n.g - 0.5 ) * 0.5 ) * smoothstep( 0.0, 0.12, k ) * fade * fade; c *= ( 0.7 + n.b * 0.6 ) * ( uHor * 2.6 + uMoonGlow * 0.55 ); }
-  else if ( t == 3 ) { vec4 n = noiseTex( vP * 0.12 + vI.z * 9.0 ); a = step( r + ( n.r - 0.5 ) * 1.3, 0.62 ) * smoothstep( 0.0, 0.06, k ) * smoothstep( 1.0, 0.6, k ); }
-  else if ( t == 4 ) { float w = mix( 0.32, 0.05, k ), e = ( r - 0.92 + w ) / w; a = r < 0.92 ? exp( - pow( ( 0.92 - r ) / w, 2.0 ) * 3.0 ) : smoothstep( 1.0, 0.92, r ); a *= fade * fade; }
+  else if ( t == 2 ) { a = ramp( 1.0, 0.25, r + ( n.r - 0.5 ) * 0.9 + ( n.g - 0.5 ) * 0.5 ) * ramp( 0.0, 0.12, k ) * fade * fade; c *= ( 0.7 + n.b * 0.6 ) * ( uHor * 2.6 + uMoonGlow * 0.55 ); }
+  else if ( t == 3 ) { a = step( r + ( n.r - 0.5 ) * 1.3, 0.62 ) * ramp( 0.0, 0.06, k ) * ramp( 1.0, 0.6, k ); }
+  else if ( t == 4 ) { float w = mix( 0.32, 0.05, k ), e = ( r - 0.92 + w ) / w; a = r < 0.92 ? exp( - sq( ( 0.92 - r ) / w ) * 3.0 ) : ramp( 1.0, 0.92, r ); a *= fade * fade; }
   else if ( t == 5 ) { float s = max( 0.0, 1.0 - abs( vP.x ) * 9.0 ) * max( 0.0, 1.0 - abs( vP.y ) ) + max( 0.0, 1.0 - abs( vP.y ) * 9.0 ) * max( 0.0, 1.0 - abs( vP.x ) ); a = s * s * 1.2 + exp( - r * r * 16.0 ) * 1.4; a *= fade * fade; }
-  else { a = smoothstep( 1.0, 0.3, r ) * fade; }
+  else { a = ramp( 1.0, 0.3, r ) * fade; }
   if ( a < 0.004 ) discard;
   float f = 1.0 - fogAmount( vWp, cameraPosition );
-  gl_FragColor = vec4( c * a * f, a * vC.a );
+  gl_FragColor = vec4( sane( c * a * f ), share( a * vC.a ) );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

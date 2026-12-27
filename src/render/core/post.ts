@@ -1,5 +1,6 @@
 import { HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Quality } from '../api';
+import { GLSL_SAFE } from './glsl';
 import { fullTriangle } from './sky';
 
 const VERT = /* glsl */`varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
@@ -20,12 +21,13 @@ export class Post {
     this.target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, samples: q === 'alta' ? 4 : 2, depthBuffer: true });
     this.down = new ShaderMaterial({
       uniforms: { t: { value: null }, px: { value: new Vector2() }, th: { value: 0 } }, vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false,
-      fragmentShader: /* glsl */`uniform sampler2D t; uniform vec2 px; uniform float th; varying vec2 vUv;
-vec3 s( vec2 o ) { return min( texture2D( t, vUv + o * px ).rgb, vec3( 7.0 ) ); }
+      fragmentShader: /* glsl */`${GLSL_SAFE}
+uniform sampler2D t; uniform vec2 px; uniform float th; varying vec2 vUv;
+vec3 s( vec2 o ) { return min( vec3( 7.0 ), max( vec3( 0.0 ), texture2D( t, vUv + o * px ).rgb ) ); }
 void main() { vec3 a = s( vec2( - 1.0, - 1.0 ) ), b = s( vec2( 1.0, - 1.0 ) ), c = s( vec2( - 1.0, 1.0 ) ), d = s( vec2( 1.0, 1.0 ) ), e = s( vec2( 0.0 ) );
   if ( th > 0.0 ) { // luminance weighting stops single hot pixels from flickering
     vec4 w = 1.0 / ( 1.0 + vec4( max( a.r, max( a.g, a.b ) ), max( b.r, max( b.g, b.b ) ), max( c.r, max( c.g, c.b ) ), max( d.r, max( d.g, d.b ) ) ) ); vec3 m = ( a * w.x + b * w.y + c * w.z + d * w.w ) / dot( w, vec4( 1.0 ) );
-    float l = max( m.r, max( m.g, m.b ) ); gl_FragColor = vec4( m * smoothstep( th * 0.7, th * 1.7, l ), 1.0 );
+    float l = max( m.r, max( m.g, m.b ) ); gl_FragColor = vec4( m * ramp( th * 0.7, th * 1.7, l ), 1.0 );
   } else gl_FragColor = vec4( ( a + b + c + d + e * 4.0 ) * 0.125, 1.0 ); }`,
     });
     this.up = new ShaderMaterial({
@@ -38,21 +40,22 @@ void main() { vec3 c = s( 0.0, 0.0 ) * 4.0 + ( s( 1.0, 0.0 ) + s( - 1.0, 0.0 ) +
     this.comp = new ShaderMaterial({
       uniforms: { t: { value: null }, b: { value: null }, uB: { value: 0.6 }, uFx: { value: this.fx }, uT: { value: 0 }, uAsp: { value: 1.6 }, uLift: { value: this.lift }, uTint: { value: this.tint }, toneMappingExposure: { value: 1 } },
       vertexShader: VERT, blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false,
-      fragmentShader: /* glsl */`uniform sampler2D t, b; uniform float uB, uT, uAsp; uniform vec4 uFx; uniform vec3 uLift, uTint; varying vec2 vUv;
+      fragmentShader: /* glsl */`${GLSL_SAFE}
+uniform sampler2D t, b; uniform float uB, uT, uAsp; uniform vec4 uFx; uniform vec3 uLift, uTint; varying vec2 vUv;
 #include <tonemapping_pars_fragment>
 void main() {
   vec2 c = vUv - 0.5; vec3 col;
   if ( uFx.x > 0.001 ) { col = vec3( 0.0 ); for ( int i = 0; i < 5; i ++ ) { float k = 1.0 - uFx.x * float( i ) * 0.012; col += vec3( texture2D( t, 0.5 + c * ( k + uFx.x * 0.006 ) ).r, texture2D( t, 0.5 + c * k ).g, texture2D( t, 0.5 + c * ( k - uFx.x * 0.006 ) ).b ); } col *= 0.2; }
   else col = texture2D( t, vUv ).rgb;
-  col += texture2D( b, vUv ).rgb * uB;
+  col = sane( col ) + sane( texture2D( b, vUv ).rgb ) * uB;
   col = ACESFilmicToneMapping( col * uTint );
-  col = pow( col, vec3( 1.0 / 2.2 ) );
+  col = pow( max( vec3( 1e-6 ), col ), vec3( 1.0 / 2.2 ) );
   float l = dot( col, vec3( 0.3, 0.59, 0.11 ) );
   col = mix( vec3( l ), col, 1.08 - uFx.y );
   col = col + uLift * ( 1.0 - l ) + uFx.z;
   col = mix( col, col * col * ( 3.0 - 2.0 * col ), 0.22 );
   float v = dot( c * vec2( min( uAsp, 1.6 ), 1.1 ), c * vec2( min( uAsp, 1.6 ), 1.1 ) );
-  col *= 1.0 - smoothstep( 0.18, 1.0, v ) * 0.62 * uFx.w;
+  col *= 1.0 - ramp( 0.18, 1.0, v ) * 0.62 * uFx.w;
   float n = fract( sin( dot( gl_FragCoord.xy + fract( uT ) * 61.0, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
   gl_FragColor = vec4( col + ( n - 0.5 ) * 0.014, 1.0 );
 }`,

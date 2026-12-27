@@ -10,6 +10,7 @@ import { clamp, damp } from './core/math';
 import { Post } from './core/post';
 import { type Sky, createSky } from './core/sky';
 import { createDetailTexture } from './core/textures';
+import { Mirror } from './core/mirror';
 import { Fx } from './fx';
 import { Previews } from './preview';
 import { World } from './world/world';
@@ -18,7 +19,7 @@ import { World } from './world/world';
 const SCALE: Record<Quality, [number, number]> = { alta: [2, 3.4e6], media: [1.5, 2.1e6], baixa: [1.25, 0.95e6] };
 
 /** Everything whose size or shape depends on the quality level. */
-interface Set3 { q: Quality; scene: Scene; G: Globals; kits: Kits; world: World; crowd: Crowd; fx: Fx; sky: Sky; post: Post | null; prev: Previews | null }
+interface Set3 { q: Quality; scene: Scene; G: Globals; kits: Kits; world: World; crowd: Crowd; fx: Fx; sky: Sky; post: Post | null; mirror: Mirror | null; prev: Previews | null }
 
 class Stage implements Renderer {
   private readonly gl: WebGLRenderer; private s: Set3; private readonly follow = new FollowCamera(); private w = 1; private h = 1; private time = 0; private title = false; private titleOf: GameState | null = null; private titleSt: GameState | null = null;
@@ -33,9 +34,9 @@ class Stage implements Renderer {
   private make(q: Quality): Set3 {
     const scene = new Scene(), max = this.gl.capabilities.getMaxAnisotropy(), G = createGlobals(createDetailTexture(q === 'alta' ? 512 : 256, Math.min(max, q === 'alta' ? 8 : q === 'media' ? 4 : 2))), kits = new Kits(q), world = new World(scene, G, kits, q);
     scene.matrixWorldAutoUpdate = true; const sky = createSky(G, G.uMoonDir); scene.add(sky.mesh);
-    return { q, scene, G, kits, world, crowd: new Crowd(scene, kits, G, q), fx: new Fx(scene, G, kits, q, world), sky, post: q === 'baixa' ? null : new Post(this.gl, q), prev: null };
+    return { q, scene, G, kits, world, crowd: new Crowd(scene, kits, G, q), fx: new Fx(scene, G, kits, q, world), sky, post: q === 'baixa' ? null : new Post(this.gl, q), mirror: q === 'baixa' ? null : new Mirror(G, q === 'alta' ? 0.5 : 0.36), prev: null };
   }
-  private drop(s: Set3): void { s.crowd.dispose(); s.fx.dispose(); s.world.dispose(); s.kits.dispose(); s.sky.dispose(); s.post?.dispose(); s.prev?.dispose(); s.G.uDet.value?.dispose(); this.gl.renderLists.dispose(); }
+  private drop(s: Set3): void { s.crowd.dispose(); s.fx.dispose(); s.world.dispose(); s.kits.dispose(); s.sky.dispose(); s.post?.dispose(); s.mirror?.dispose(); s.prev?.dispose(); s.G.uDet.value?.dispose(); this.gl.renderLists.dispose(); }
 
   /** The wanderer before the first bell, dressed as in the save, wherever the save really is. */
   private stage(st: GameState): GameState {
@@ -59,6 +60,7 @@ class Stage implements Renderer {
     // the image itself reacts: colour drains with life, a blow whitens and smears for an instant
     const hp = p.hp / Math.max(1, p.maxHp), dead = p.action.kind === 'dead'; this.grey = damp(this.grey, dead ? 0.75 : hp < 0.3 ? 0.32 * (1 - hp / 0.3) : 0, dead ? 1.4 : 3, dt); this.white = Math.max(0, this.white - dt * 0.7); this.smear = Math.max(0, this.smear - dt * 9); this.hurt = damp(this.hurt, hp < 0.3 && !dead ? 0.35 : 0, 3, dt);
     gl.info.reset();
+    if (s.mirror) { const y = s.world.mirrorY(me.pos.z); if (y === null || c.position.y < y + 0.2) s.mirror.off(); else s.mirror.render(gl, s.scene, c, y); }
     if (s.post) { const o = s.post, m = a.now; o.fx.set(this.smear * 0.32, this.grey, this.white, 1 + this.hurt); o.lift.set(m.lift.r, m.lift.g, m.lift.b); o.tint.set(m.tint.r, m.tint.g, m.tint.b); o.bloom.strength = m.bloom; gl.setRenderTarget(o.target); gl.clear(); gl.render(s.scene, c); o.render(m.exposure, this.time); }
     else { gl.toneMappingExposure = a.now.exposure * (1 + this.white * 3); gl.setRenderTarget(null); gl.render(s.scene, c); }
     this.calls = gl.info.render.calls; this.tris = gl.info.render.triangles;
@@ -71,7 +73,7 @@ class Stage implements Renderer {
   /** Applies the drawing size: device pixels, limited by the quality and by the scale the interface asks for on slow devices. */
   private fit(): void {
     const [max, cap] = SCALE[this.s.q], dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, r = Math.max(0.35, Math.min(dpr, max, Math.sqrt(cap / (this.w * this.h))) * this.scale), el = this.gl.domElement;
-    this.gl.setPixelRatio(r); this.gl.setSize(this.w, this.h, false); this.s.post?.setSize(el.width, el.height);
+    this.gl.setPixelRatio(r); this.gl.setSize(this.w, this.h, false); this.s.post?.setSize(el.width, el.height); this.s.mirror?.setSize(el.width, el.height);
   }
   setScale(k: number): void { k = clamp(k, 0.5, 1); if (Math.abs(k - this.scale) > 0.001) { this.scale = k; this.fit(); } }
   setQuality(q: Quality): void { if (q === this.s.q) return; this.drop(this.s); this.s = this.make(q); this.was.x = 1e9; this.resize(this.w, this.h); }

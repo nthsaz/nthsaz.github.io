@@ -3,9 +3,11 @@ import type { GameState, ItemRef, Pickup } from '../../shared/types';
 import { BELLS, GATES, type Gate, LEVERS, groundY } from '../../shared/world';
 import type { Kits } from '../actors/kits';
 import { toGeometry } from '../core/bake';
+import { GLSL_SAFE } from '../core/glsl';
 import { GLSL_COMMON, type Globals, type UberMaterial, createUber } from '../core/materials';
 import { damp, easeInOut, hash, sat } from '../core/math';
 import type { Quality } from '../api';
+import { CAST } from '../core/mirror';
 import { setDetail } from '../core/sculpt';
 import * as S from './stone';
 
@@ -35,29 +37,30 @@ export class Live {
 varying vec2 vP; varying vec3 vWp;
 void main() {
   // vP.x -4..4, vP.y 0..7.7; the fade amount comes through the model matrix scale of z being constant, so it is read from world noise
-  float open = OPEN; float c = 0.08, top = 3.7 + sqrt( max( 0.0, pow( 4.0 + c, 2.0 ) - pow( abs( vP.x ) + c, 2.0 ) ) );
+  float open = OPEN; float c = 0.08, top = 3.7 + sqrt( max( 0.0, sq( 4.0 + c ) - sq( abs( vP.x ) + c ) ) );
   float in1 = min( 4.05 - abs( vP.x ), top - vP.y ); float t = uTime;
   vec2 q = vP * vec2( 0.13, 0.075 ); vec4 w = noiseTex( q * 0.7 + vec2( t * 0.004, - t * 0.008 ) ); vec2 warp = ( w.rg - 0.5 ) * 0.36;
   float a = noiseTex( q + warp + vec2( - t * 0.005, - t * 0.014 ) ).g, b = noiseTex( q * vec2( 3.1, 1.1 ) - warp + vec2( t * 0.007, - t * 0.026 ) ).r;
-  float d = a * 0.62 + b * 0.38, folds = smoothstep( 0.34, 0.78, d ), edge = smoothstep( 0.0, 0.95, in1 + ( b - 0.5 ) * 0.9 );
+  float d = a * 0.62 + b * 0.38, folds = ramp( 0.34, 0.78, d ), edge = ramp( 0.0, 0.95, in1 + ( b - 0.5 ) * 0.9 );
   vec3 deep = mix( uGnd, uZen, 0.55 ) * 0.5, pale = mix( uHor, uLow, 0.25 ) * 0.36;
-  vec3 col = mix( deep, pale, folds * ( 0.35 + 0.65 * smoothstep( 7.0, 0.5, vP.y ) ) );
+  vec3 col = mix( deep, pale, folds * ( 0.35 + 0.65 * ramp( 7.0, 0.5, vP.y ) ) );
   float al = edge * ( 0.86 + 0.14 * folds );
-  float gone = open * 1.25 - d * 0.55 - vP.y * 0.03; al *= ( 1.0 - smoothstep( 0.0, 0.3, gone ) ) * SEE;
+  float gone = open * 1.25 - d * 0.55 - vP.y * 0.03; al *= ( 1.0 - ramp( 0.0, 0.3, gone ) ) * SEE;
   col = applyFog( col, vWp, cameraPosition );
-  gl_FragColor = vec4( col, al );
+  gl_FragColor = vec4( sane( col ), share( al ) );
   ${OUT}
 }`,
     });
     this.beam = new ShaderMaterial({
       uniforms: { ...G }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-      vertexShader: `attribute vec4 hue; varying vec2 vUv; varying vec4 vH; varying vec3 vWp; void main() { vUv = uv; vH = hue; vec4 o = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); vec3 r = normalize( vec3( viewMatrix[0][0], 0.0, viewMatrix[2][0] ) ); vec3 p = o.xyz + r * position.x + vec3( 0.0, position.y, 0.0 ); vWp = p; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
+      vertexShader: `${GLSL_SAFE}
+attribute vec4 hue; varying vec2 vUv; varying vec4 vH; varying vec3 vWp; void main() { vUv = uv; vH = hue; vec4 o = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); vec3 r = unit( vec3( viewMatrix[0][0], 0.0, viewMatrix[2][0] ) ); vec3 p = o.xyz + r * position.x + vec3( 0.0, position.y, 0.0 ); vWp = p; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vUv; varying vec4 vH; varying vec3 vWp;
-void main() { float x = abs( vUv.x - 0.5 ) * 2.0, y = vUv.y; float core = exp( - x * x * 26.0 ) + exp( - x * x * 5.0 ) * 0.35;
-  float up = pow( 1.0 - y, 1.8 ) * smoothstep( 0.0, 0.03, y ), n = noiseTex( vec2( vUv.x * 0.35, y * 0.5 - uTime * 0.09 ) ).g;
+void main() { float x = abs( vUv.x - 0.5 ) * 2.0, y = share( vUv.y ); float core = exp( - x * x * 26.0 ) + exp( - x * x * 5.0 ) * 0.35;
+  float up = power( 1.0 - y, 1.8 ) * ramp( 0.0, 0.03, y ), n = noiseTex( vec2( vUv.x * 0.35, y * 0.5 - uTime * 0.09 ) ).g;
   float k = core * up * ( 0.55 + n * 0.9 ) * vH.a * ( 1.0 - fogAmount( vWp, cameraPosition ) );
-  gl_FragColor = vec4( vH.rgb * k, 1.0 );
+  gl_FragColor = vec4( sane( vH.rgb * k ), 1.0 );
   ${OUT}
 }`,
     });
@@ -66,11 +69,11 @@ void main() { float x = abs( vUv.x - 0.5 ) * 2.0, y = vUv.y; float core = exp( -
       vertexShader: `attribute vec4 hue; varying vec2 vUv; varying vec4 vH; void main() { vUv = uv * 2.0 - 1.0; vH = hue; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vUv; varying vec4 vH;
-void main() { float r = length( vUv ), a = atan( vUv.y, vUv.x ), t = uTime;
-  float ring = exp( - pow( ( r - 0.62 ) * 26.0, 2.0 ) ) * ( 0.6 + 0.4 * step( 0.0, sin( a * 6.0 + t * 0.8 ) ) ) + exp( - pow( ( r - 0.8 ) * 40.0, 2.0 ) ) * step( 0.35, sin( a * 16.0 - t * 0.5 ) ) * 0.7;
-  float wave = fract( t * 0.4 ); ring += exp( - pow( ( r - wave ) * 18.0, 2.0 ) ) * ( 1.0 - wave ) * 0.7;
-  float k = ( ring + exp( - r * r * 7.0 ) * 0.4 ) * vH.a * smoothstep( 1.0, 0.85, r );
-  gl_FragColor = vec4( vH.rgb * k, 1.0 );
+void main() { float r = length( vUv ), a = turn( vUv.y, vUv.x ), t = uTime;
+  float ring = exp( - sq( ( r - 0.62 ) * 26.0 ) ) * ( 0.6 + 0.4 * step( 0.0, sin( a * 6.0 + t * 0.8 ) ) ) + exp( - sq( ( r - 0.8 ) * 40.0 ) ) * step( 0.35, sin( a * 16.0 - t * 0.5 ) ) * 0.7;
+  float wave = fract( t * 0.4 ); ring += exp( - sq( ( r - wave ) * 18.0 ) ) * ( 1.0 - wave ) * 0.7;
+  float k = ( ring + exp( - r * r * 7.0 ) * 0.4 ) * vH.a * ramp( 1.0, 0.85, r );
+  gl_FragColor = vec4( sane( vH.rgb * k ), 1.0 );
   ${OUT}
 }`,
     });
@@ -79,7 +82,7 @@ void main() { float r = length( vUv ), a = atan( vUv.y, vUv.x ), t = uTime;
   }
 
   private hued(base: PlaneGeometry, r: number, g: number, b: number, a: number, sx = 1, sy = 1): PlaneGeometry { const q = base.clone().scale(sx, sy, base === this.flat ? sx : 1); q.setAttribute('hue', new BufferAttribute(new Float32Array(16).map((_, i) => [r, g, b, a][i % 4]), 4)); return q; }
-  private mesh(geo: ReturnType<typeof toGeometry>, mat: UberMaterial): Mesh { const m = new Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return m; }
+  private mesh(geo: ReturnType<typeof toGeometry>, mat: UberMaterial): Mesh { const m = new Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.layers.enable(CAST); return m; }
 
   private build(): void {
     const bell = toGeometry(S.shrineBell()), fire = toGeometry(S.shrineFlames());

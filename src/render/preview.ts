@@ -19,7 +19,7 @@ export class Previews {
     this.comp = new ShaderMaterial({ uniforms: { t: { value: null }, toneMappingExposure: { value: 1.15 } }, blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
       fragmentShader: /* glsl */`uniform sampler2D t; varying vec2 vUv;
 #include <tonemapping_pars_fragment>
-void main() { vec4 c = texture2D( t, vec2( vUv.x, 1.0 - vUv.y ) ); vec3 k = c.a > 0.001 ? c.rgb / c.a : vec3( 0.0 ); k = pow( ACESFilmicToneMapping( k ), vec3( 1.0 / 2.2 ) ); gl_FragColor = vec4( k, c.a ); }` });
+void main() { vec4 c = texture2D( t, vec2( vUv.x, 1.0 - vUv.y ) ); vec3 k = c.a > 0.001 ? c.rgb / c.a : vec3( 0.0 ); k = pow( max( vec3( 1e-6 ), ACESFilmicToneMapping( min( vec3( 64.0 ), max( vec3( 0.0 ), k ) ) ) ), vec3( 1.0 / 2.2 ) ); gl_FragColor = vec4( k, c.a ); }` });
     this.quad = new Mesh(fullTriangle(), this.comp); this.quad.frustumCulled = false; this.ctx = { scene: this.scene, kits, G, q, time: 0, dt: 0, alpha: 1, air: { x: 0.25, z: 0.1, t: 0 }, level: 0 };
   }
   private show(it: Item): void {
