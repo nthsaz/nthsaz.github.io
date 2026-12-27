@@ -10,7 +10,8 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 const step = text => console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s  ${text}`);
 const app = spawn(exe, [
   `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'dobre-'))}`,
-  '--use-angle=swiftshader', '--enable-unsafe-swiftshader', // the build machines have no graphics card
+  // the build machines have no graphics card; on Windows the game still goes through DirectX, as it will for players
+  `--use-angle=${process.platform === 'win32' ? 'd3d11-warp' : 'swiftshader'}`, '--enable-unsafe-swiftshader',
   ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
 ], { stdio: 'inherit', env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: '1' } });
 let left = null; app.on('exit', code => { left = code ?? 'killed'; }); app.on('error', e => { left = e.message; });
