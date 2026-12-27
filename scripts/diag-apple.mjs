@@ -13,26 +13,28 @@ function reporter() {
   const sleep = ms => new Promise(d => setTimeout(d, ms)), until = async (f, s) => { for (const end = Date.now() + s * 1000; Date.now() < end; await sleep(200)) { try { if (f()) return true; } catch { /* not yet */ } } return false; };
   const state = () => { const a = __game.app, s = a.game.state, p = s.player; return { scene: a.scene, menu: a.menus.open, x: +p.x.toFixed(2), z: +p.z.toFixed(2), act: p.action.kind, flasks: s.progress.flasks, q: a.settings.value.quality, scale: a.pace.scale, by: a.input.device, tick: s.tick, broken: !!a.fatalEl }; };
   const rate = () => new Promise(ok => { let n = 0; const t = performance.now(), f = () => { n++; performance.now() - t > 4000 ? ok(+(n * 1000 / (performance.now() - t)).toFixed(1)) : requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  // the picture from inside the page, right after the game drew it: a screen capture on a virtual machine can miss what the graphics card drew
+  const photo = name => new Promise(ok => setTimeout(() => requestAnimationFrame(() => { let d = ''; try { d = __game.renderer.gl.domElement.toDataURL('image/jpeg', .85); } catch (e) { tell('PHOTO failed', String(e)); } ok(tell('PHOTO', [name, d])); })));
   const ev = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
   (async () => {
     tell('page', { ua: navigator.userAgent, page: [innerWidth, innerHeight], dpr: devicePixelRatio, coarse: matchMedia('(pointer: coarse)').matches, webgl2: !!document.createElement('canvas').getContext('webgl2') });
     const drawn = await until(() => window.__game?.renderer && !document.querySelector('.boot'), 200); const R = window.__game?.renderer, gl = R?.gl.getContext(), d = gl?.getExtension('WEBGL_debug_renderer_info');
     tell('title', { drawn, seconds: +((performance.now() - T0) / 1000).toFixed(1), gpu: d && gl.getParameter(d.UNMASKED_RENDERER_WEBGL), parallel: !!gl?.getExtension('KHR_parallel_shader_compile'), programs: R?.gl.info.programs.length, failed: R?.gl.info.programs.filter(p => p.diagnostics).map(p => JSON.stringify(p.diagnostics).slice(0, 700)), size: gl && [gl.drawingBufferWidth, gl.drawingBufferHeight], state: R && state() });
-    tell('title images per second', await rate()); await tell('SHOT', '1-titulo'); await sleep(4000);
-    document.querySelector('.title button').click(); await until(() => __game.app.scene === 'play' && __game.app.lit, 60); await sleep(7000); tell('in play', { ...state(), images: await rate() }); await tell('SHOT', '2-jornada'); await sleep(4000);
+    tell('title images per second', await rate()); await tell('SHOT', '1-titulo'); await photo('1-titulo'); await sleep(4000);
+    document.querySelector('.title button').click(); await until(() => __game.app.scene === 'play' && __game.app.lit, 60); await sleep(7000); tell('in play', { ...state(), images: await rate() }); await tell('SHOT', '2-jornada'); await photo('2-jornada'); await sleep(4000);
     const acts = new Set(); setInterval(() => acts.add(__game.game.state.player.action.kind), 25);
     __game.input.device !== 'touch' && window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 5, clientY: 5, bubbles: true })); await sleep(600);
     const root = document.querySelector('.touch'), a = state(), w = innerWidth, h = innerHeight; ev('pointerdown', root, w * .16, h * .72); for (let i = 1; i < 9; i++) { ev('pointermove', root, w * .16, h * (.72 - .035 * i)); await sleep(30); } await sleep(4000); ev('pointerup', root, w * .16, h * .44); const b = state();
-    tell('walked', { metres: +Math.hypot(b.x - a.x, b.z - a.z).toFixed(2), ticks: b.tick - a.tick }); await tell('SHOT', '3-andar'); await sleep(3000);
+    tell('walked', { metres: +Math.hypot(b.x - a.x, b.z - a.z).toFixed(2), ticks: b.tick - a.tick }); await tell('SHOT', '3-andar'); await photo('3-andar'); await sleep(3000);
     for (const n of ['light', 'heavy', 'dodge', 'block', 'heal']) { const e = document.querySelector('.tb-' + n), r = e.getBoundingClientRect(); acts.clear(); ev('pointerdown', e, r.x + 9, r.y + 9); await sleep(90); ev('pointerup', e, r.x + 9, r.y + 9); await sleep(2200); tell('button ' + n, [...acts]); }
-    __game.app.open('pause'); await sleep(1500); await tell('SHOT', '4-pausa'); await sleep(3500); tell('done', { ...state(), kept: Object.keys(localStorage) });
+    __game.app.open('pause'); await sleep(1500); await tell('SHOT', '4-pausa'); await photo('4-pausa'); await sleep(3500); tell('done', { ...state(), kept: Object.keys(localStorage) });
   })().catch(e => tell('REPORTER', String(e.stack ?? e).slice(0, 600)));
 }
 const html = readFileSync(join(dist, 'index.html'), 'utf8').replace('<head>', `<head><script>(${reporter})()</script>`);
 const sh = (...a) => { const r = spawnSync(a[0], a.slice(1), { encoding: 'utf8' }); return (r.stdout ?? '') + (r.stderr ?? ''); };
 const picture = n => where === 'iphone' ? sh('xcrun', 'simctl', 'io', 'booted', 'screenshot', '--type=png', `${out}/iphone-${n}.png`) : sh('screencapture', '-x', `${out}/safari-${n}.png`);
 createServer((q, s) => {
-  if (q.method === 'POST') { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { try { const [k, v] = JSON.parse(b); if (k === 'SHOT') picture(v); else say(k, v); if (k === 'done') finished = true; } catch { /* not ours */ } s.writeHead(204); s.end(); }); return; }
+  if (q.method === 'POST') { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { try { const [k, v] = JSON.parse(b); if (k === 'SHOT') picture(v); else if (k === 'PHOTO') writeFileSync(`${out}/${where}-dentro-${v[0]}.jpg`, Buffer.from(v[1].split(',')[1] ?? '', 'base64')); else say(k, v); if (k === 'done') finished = true; } catch { /* not ours */ } s.writeHead(204); s.end(); }); return; }
   if (q.url === '/') { s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); s.end(html); } else { s.writeHead(404); s.end(); }
 }).listen(8123);
 if (where === 'iphone') {

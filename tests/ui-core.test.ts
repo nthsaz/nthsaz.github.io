@@ -5,7 +5,7 @@ import { createGame } from '../src/sim';
 import { pointsToEcho } from '../src/ui/hud';
 import { FixedLoop } from '../src/ui/loop';
 import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
-import { firstQuality, readSettings } from '../src/ui/settings';
+import { firstQuality, readSettings, secondChance } from '../src/ui/settings';
 
 describe('laço de 60 Hz', () => {
   test('mesmo tempo, mesmos passos, seja qual for a tela', () => {
@@ -59,6 +59,15 @@ describe('qualidade', () => {
   test('celulares e máquinas modestas começam com a imagem mais leve', () => {
     expect(firstQuality(false)).toBe('alta'); expect(firstQuality(false, 8)).toBe('alta'); expect(firstQuality(false, 4)).toBe('media');
     expect(firstQuality(true)).toBe('media'); expect(firstQuality(true, 8)).toBe('media'); expect(firstQuality(true, 4)).toBe('baixa'); expect(firstQuality(true, 2)).toBe('baixa');
+  });
+  test('a qualidade automática que caiu tenta subir de novo dias depois, cada vez mais tarde', () => {
+    const DAY = 864e5, now = 1000 * DAY, low = (days: number, more = {}) => ({ ...readSettings(null), quality: 'baixa' as const, judged: now - days * DAY, ...more });
+    expect(secondChance(low(1), now, 'alta')).toBeNull();
+    expect(secondChance(low(3), now, 'alta')).toEqual({ quality: 'media', judged: now, raised: 1 });
+    expect(secondChance(low(3, { raised: 1 }), now, 'alta')).toBeNull(); expect(secondChance(low(5, { raised: 1 }), now, 'media')).toMatchObject({ quality: 'media', raised: 2 });
+    expect(secondChance(low(90), now, 'baixa')).toBeNull(); // never above what the device started with
+    expect(secondChance(low(90, { autoQuality: false }), now, 'alta')).toBeNull(); // chosen by hand
+    expect(secondChance(low(90, { judged: 0 }), now, 'alta')).toBeNull();
   });
 });
 

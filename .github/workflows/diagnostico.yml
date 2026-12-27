@@ -8,7 +8,6 @@ permissions:
   contents: write
 jobs:
   android:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}' }
@@ -41,7 +40,6 @@ jobs:
           (cd out && zip -q ../diag.zip *) && gh release upload v0.1.0 diag.zip --clobber
 
   windows:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}' }
@@ -56,7 +54,7 @@ jobs:
       - run: cd out && 7z a ../diag-windows.zip ./* >/dev/null && cd .. && gh release upload v0.1.0 diag-windows.zip --clobber
 
   apple:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel, macos-26] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     env: { GH_TOKEN: '${{ github.token }}' }

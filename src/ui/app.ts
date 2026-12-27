@@ -133,11 +133,11 @@ export class App implements Ctx {
   }
   /** Lets the graphics card prepare without freezing the page, draws the first picture and only then goes on. */
   private async kindle(then?: () => void) {
-    const r = this.renderer as Renderer & { prepare?(tell?: (done: number, total: number) => void): Promise<void> }, mine = () => r === this.renderer && !this.fatalEl; // not lost or replaced meanwhile
+    const r = this.renderer!, mine = () => r === this.renderer && !this.fatalEl; // not lost or replaced meanwhile
     this.lit = false;
     let wait = 0;
     const late = new Promise<void>(go => { wait = window.setTimeout(go, PATIENCE); });
-    try { await Promise.race([r.prepare?.(this.up ? undefined : this.bootStep), late]); } catch (e) { console.error(e); }
+    try { await Promise.race([r.prepare(this.up ? undefined : this.bootStep), late]); } catch (e) { console.error(e); }
     clearTimeout(wait);
     if (then && mine()) try { r.render(this.game.state, this.camera.rig, 1, 0); await drawn(this.canvas.getContext('webgl2')); } catch (e) { this.unbuilt(e); }
     if (!mine()) return;
@@ -293,7 +293,7 @@ export class App implements Ctx {
   private lighten() {
     const v = this.settings.value;
     if (!this.pace.stuck || !v.autoQuality || v.quality === 'baixa' || !this.renderer || this.fatalEl) return;
-    this.settings.set({ quality: v.quality === 'alta' && !this.pace.crawling ? 'media' : 'baixa' });
+    this.settings.set({ quality: v.quality === 'alta' && !this.pace.crawling ? 'media' : 'baixa', judged: Date.now() });
     this.toast('A imagem ficou mais leve, para o jogo correr liso. Dá para mudar em Opções.', 6);
   }
   /** Equipment or pause, from any device, and only when the player is free to stop. */

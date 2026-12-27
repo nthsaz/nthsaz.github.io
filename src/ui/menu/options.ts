@@ -23,7 +23,7 @@ export function optionsScreen(ctx: Ctx, extra: { fullscreen: { get(): boolean; s
   page.body.append(h('div', 'opts', null,
     part('Imagem',
       add(choice('Qualidade', [['auto', 'Automática'], ['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']] as const, () => v.autoQuality ? 'auto' : v.quality,
-        q => { if (q !== 'auto') s.set({ autoQuality: false, quality: q }); else if (!v.autoQuality) s.set({ autoQuality: true, quality: defaults().quality }); }, 'Automática deixa a imagem mais leve se o jogo engasgar')),
+        q => { if (q !== 'auto') s.set({ autoQuality: false, quality: q }); else if (!v.autoQuality) s.set({ autoQuality: true, quality: defaults().quality, judged: 0, raised: 0 }); }, 'Automática deixa a imagem mais leve se o jogo engasgar')),
       full && add(full),
       range('Tamanho do texto', 'textScale', pct), range('Distância da câmera', 'camDistance', n => `${dec(n)} m`),
       flag('Menos movimento', 'reducedMotion', 'Reduz tremor de câmera e animações')),
