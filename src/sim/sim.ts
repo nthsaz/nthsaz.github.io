@@ -34,6 +34,8 @@ export interface Hero {
   kx: number; kz: number;
   stride: number; sinceSprint: number;
   crit: Foe | null;
+  /** something else was equipped during an action; the body changes as soon as it is free */
+  late: boolean;
   /** walking through a fog gate */
   fog: Gate | null;
 }

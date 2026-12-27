@@ -10,13 +10,20 @@ export const loadOf = (p: PlayerProgress): LoadClass => {
 };
 export const wears = (sim: Sim, id: CharmId): boolean => sim.state.progress.equip.charms.includes(id);
 
-/** Copies stats and equipment onto the player actor. */
+/** Copies stats and equipment onto the player actor. In the middle of a blow, a roll or a sip the body finishes first, with what it holds. */
 export function dress(sim: Sim): void {
-  const st = sim.state, a = st.player, p = st.progress, e = p.equip;
-  a.weapon = e.right[e.rightIdx]; a.shield = e.shield; a.armor = e.armor;
+  const st = sim.state, a = st.player, p = st.progress;
   a.maxHp = maxHpFor(p.stats); a.hp = Math.min(a.hp, a.maxHp);
-  a.maxPoise = ARMORS[e.armor].poise; a.poise = Math.min(a.poise, a.maxPoise);
   st.maxStamina = maxStaminaFor(p.stats); st.stamina = Math.min(st.stamina, st.maxStamina);
+  if (calm(sim)) wear(sim); else sim.hero.late = true;
+}
+/** Takes in hand and puts on what the bag says is equipped. */
+export function wear(sim: Sim): void {
+  const a = sim.state.player, e = sim.state.progress.equip, h = sim.hero;
+  if (a.weapon !== e.right[e.rightIdx]) h.combo = 0;
+  a.weapon = e.right[e.rightIdx]; a.shield = e.shield; a.armor = e.armor;
+  a.maxPoise = ARMORS[e.armor].poise; a.poise = Math.min(a.poise, a.maxPoise);
+  h.late = false;
 }
 
 /** Damage of a neutral hit with what is in hand. */
@@ -25,7 +32,7 @@ export function heroPower(sim: Sim): number {
   return weaponDamage(id, p.weapons[id] ?? 0, p.stats) * (sim.state.player.twoHand ? HERO.twoHand : 1) * (wears(sim, 'dente') ? 1.12 : 1);
 }
 
-/** Changing gear needs a calm body: never while committed to an action, never while dead. */
+/** The body is free to put a weapon away or change clothes. */
 function calm(sim: Sim): boolean {
   if (sim.state.mode === 'resting') return true;
   if (sim.state.mode === 'dead' || sim.hero.fog) return false;
@@ -45,7 +52,7 @@ function place<T>(pair: [T | null, T | null], slot: 0 | 1, id: T | null): boolea
 }
 
 export function equip(sim: Sim, cmd: Extract<Command, { type: `equip${string}` }>): boolean {
-  if (!calm(sim)) return false;
+  if (sim.state.mode === 'dead') return false;
   const p = sim.state.progress, e = p.equip;
   if ('slot' in cmd && cmd.slot !== 0 && cmd.slot !== 1) return false;
   switch (cmd.type) {
@@ -54,7 +61,6 @@ export function equip(sim: Sim, cmd: Extract<Command, { type: `equip${string}` }
       if (cmd.id === null && e.right[cmd.slot === 0 ? 1 : 0] === null) return false;
       if (!place(e.right, cmd.slot, cmd.id)) return false;
       if (e.right[e.rightIdx] === null) e.rightIdx = e.rightIdx === 0 ? 1 : 0;
-      sim.hero.combo = 0;
       break;
     case 'equipShield':
       if (cmd.id !== null && !p.shields.includes(cmd.id)) return false;

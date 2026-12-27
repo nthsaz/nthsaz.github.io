@@ -3,7 +3,7 @@ import type { Actor, InputFrame } from '../shared/types';
 import { hold, setAction } from './actor';
 import { walkThroughFog } from './fog';
 import { slide } from './collision';
-import { loadOf, swapWeapon, wears } from './gear';
+import { loadOf, swapWeapon, wear, wears } from './gear';
 import { startHeavy, startLight, tickSwing } from './heroAttack';
 import { lockTarget, updateLock } from './lock';
 import { fwdX, fwdZ, norm, turnTo, yawOf } from './math';
@@ -19,7 +19,7 @@ const deny = (sim: Sim) => emit(sim, { type: 'uiDenied', ...here(sim.hero.a) });
 export function newHero(a: Actor): Hero {
   return {
     a, swing: null, buf: null, use: 0, swap: 0, grip: 0, combo: 0, comboT: 0, inv: 0, regenT: 0, tired: false, poiseT: 99,
-    roll: { yaw: 0, dist: 0, hop: false }, vx: 0, vz: 0, kx: 0, kz: 0, stride: 0, sinceSprint: 9, crit: null, fog: null,
+    roll: { yaw: 0, dist: 0, hop: false }, vx: 0, vz: 0, kx: 0, kz: 0, stride: 0, sinceSprint: 9, crit: null, late: false, fog: null,
   };
 }
 
@@ -87,6 +87,7 @@ function startPress(sim: Sim, inp: InputFrame): void {
   if (!h.buf || !yields(h.a, h.buf.kind)) return;
   const kind = h.buf.kind;
   h.buf = null;
+  if (h.late) wear(sim); // one action is over and the next has not begun
   if (kind === 'light') startLight(sim, inp);
   else if (kind === 'heavy') startHeavy(sim, inp);
   else if (kind === 'dodge') startDodge(sim, inp);
@@ -158,6 +159,7 @@ export function updateHero(sim: Sim, inp: InputFrame): void {
   listen(h, inp);
   updateLock(sim, inp);
   act(sim, inp);
+  if (h.late && isFree(a)) wear(sim);
   startPress(sim, inp);
   if (isFree(a)) {
     if (h.swap > 0) { h.swap = 0; if (!swapWeapon(sim)) deny(sim); }

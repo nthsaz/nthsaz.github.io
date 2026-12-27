@@ -135,7 +135,9 @@ describe('fuzz', () => {
     }
     for (const h of s.hazards) if (![h.x, h.y, h.z, h.yaw, h.t, h.vx, h.vz].every(Number.isFinite) || h.life <= 0 || h.t > h.life + .1) fail('hazard', h);
     if (s.stamina < 0 || s.stamina > s.maxStamina) fail('stamina', s.stamina);
-    if (p.souls < 0 || !Number.isInteger(p.souls) || p.flasks < 0 || p.flasks > p.maxFlasks || !s.player.weapon || p.equip.right[p.equip.rightIdx] !== s.player.weapon) fail('progress', p);
+    if (p.souls < 0 || !Number.isInteger(p.souls) || p.flasks < 0 || p.flasks > p.maxFlasks || !s.player.weapon) fail('progress', p);
+    // What was equipped in the middle of an action is in hand as soon as it ends.
+    if (['idle', 'sprint', 'block'].includes(s.player.action.kind) && s.mode !== 'dead' && p.equip.right[p.equip.rightIdx] !== s.player.weapon) fail('empty promise', [p.equip, s.player.weapon]);
     if (s.lockId !== null && !s.actors.some(a => a.id === s.lockId)) fail('locked on nobody', s.lockId);
     if (s.boss && !s.actors.some(a => a.id === s.boss!.id)) fail('fighting nobody', s.boss);
   }

@@ -4,6 +4,7 @@ import type { Command, WeaponId } from '../src/shared/types';
 import { BELLS, GATES, LEVERS, PICKUPS, SPAWNS } from '../src/shared/world';
 import { createGame } from '../src/sim/index';
 import { wrap } from '../src/sim/math';
+import { DT } from '../src/sim/tuning';
 import { alone, foe, keys, of, order, rig, run, tap, until } from '../src/sim/testkit/kit';
 import type { Rig } from '../src/sim/testkit/kit';
 
@@ -86,7 +87,7 @@ describe('bells', () => {
   test('first light it, then rest: everything refills and the fallen rise', () => {
     const r = rig(), s = r.sim.state;
     at(r, 0, 1.7);
-    expect(s.prompt).toEqual({ kind: 'bell', text: 'Acender o Sino do Adro' });
+    expect(s.prompt).toEqual({ kind: 'bell', text: 'Tocar o Sino do Adro' });
     expect(of(use(r), 'bellLit').map(e => e.name)).toEqual(['Sino do Adro']);
     expect(p(r).bells).toEqual(['adro']);
     expect(s.prompt).toEqual({ kind: 'bell', text: 'Descansar no Sino do Adro' });
@@ -202,18 +203,28 @@ describe('equipment', () => {
     ] as unknown as Command[]) expect(cmd(r, c), JSON.stringify(c)).toBe(false);
     expect(p(r)).toMatchObject({ equip: { right: ['espada', null], shield: 'broquel', armor: 'trapos' } });
   });
-  test('no changing in the middle of an action', () => {
-    const r = owner(), swap: Command = { type: 'equipWeapon', slot: 0, id: 'lamina' };
+  test('a change made in the middle of an action is kept, and worn as soon as the body is free', () => {
+    const r = owner(), a = r.sim.state.player, free = () => a.action.kind === 'idle', bag = p(r).equip;
     tap(r, { light: true });
-    expect(cmd(r, swap)).toBe(false);
-    until(r, () => r.sim.state.player.action.kind === 'idle');
+    const swing = a.action.move;
+    expect(swing).not.toBeNull();
+    expect(cmd(r, { type: 'equipWeapon', slot: 0, id: 'lamina' })).toBe(true); expect(cmd(r, { type: 'equipArmor', id: 'cavaleiro' })).toBe(true);
+    expect(bag).toMatchObject({ right: ['lamina', null], armor: 'cavaleiro' });
+    while (!free()) { expect(a).toMatchObject({ weapon: 'espada', armor: 'trapos' }); expect(a.action.move).toBe(swing); run(r, DT); }
+    expect(a).toMatchObject({ weapon: 'lamina', armor: 'cavaleiro' });
     tap(r, { dodge: true });
-    expect(cmd(r, swap)).toBe(false);
-    until(r, () => r.sim.state.player.action.kind === 'idle');
-    expect(cmd(r, swap)).toBe(true);
+    expect(cmd(r, { type: 'equipWeapon', slot: 0, id: 'espada' })).toBe(true); expect(a.weapon).toBe('lamina');
+    until(r, free); expect(a.weapon).toBe('espada');
     order(r, foe(r, 'penitente', 0, 7.2), 'p1');
-    until(r, () => r.sim.state.player.action.kind === 'stagger');
-    expect(cmd(r, { type: 'equipWeapon', slot: 0, id: 'lanca' })).toBe(false);
+    until(r, () => a.action.kind === 'stagger');
+    expect(cmd(r, { type: 'equipWeapon', slot: 0, id: 'lanca' })).toBe(true); expect(a.weapon).toBe('espada');
+    until(r, free); expect(a.weapon).toBe('lanca');
+  });
+  test('the next blow of a chain already comes from the new weapon, from its first move', () => {
+    const r = owner(), a = r.sim.state.player;
+    tap(r, { light: true }); cmd(r, { type: 'equipWeapon', slot: 0, id: 'lamina' });
+    until(r, () => { tap(r, { light: true }); return a.weapon === 'lamina'; });
+    expect(a.action.move?.id).toBe(WEAPONS.lamina.light[0].id);
   });
   test('charms do what they say: damage and stamina', () => {
     const dmg = (charm: boolean) => { const r = owner(); if (charm) cmd(r, { type: 'equipCharm', slot: 0, id: 'dente' }); const f = foe(r, 'guardiao', 0, 7); tap(r, { light: true }, .5); return f.a.maxHp - f.a.hp; };
