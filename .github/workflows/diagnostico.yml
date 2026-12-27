@@ -41,6 +41,7 @@ jobs:
           (cd out && zip -q ../diag.zip *) && gh release upload v0.1.0 diag.zip --clobber
 
   windows:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}' }
@@ -55,7 +56,8 @@ jobs:
       - run: cd out && 7z a ../diag-windows.zip ./* >/dev/null && cd .. && gh release upload v0.1.0 diag-windows.zip --clobber
 
   apple:
-    runs-on: macos-latest
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel, macos-26] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     env: { GH_TOKEN: '${{ github.token }}' }
     steps:
@@ -69,4 +71,4 @@ jobs:
           node scripts/diag-apple.mjs dist out safari 2>&1 | cut -c1-600
           node scripts/diag-apple.mjs dist out iphone 2>&1 | cut -c1-600
           for n in chrome safari iphone; do node -e 'const n = process.argv[1], t = require("fs").readFileSync(`out/${n}.txt`, "utf8").slice(0, 30000); console.log(`::notice title=${n}::` + t.replace(/%/g, "%25").replace(/\r?\n/g, "%0A"))' $n; done
-          cd out && zip -qr ../diag-apple.zip . && cd .. && gh release upload v0.1.0 diag-apple.zip --clobber
+          cd out && zip -qr ../diag-${{ matrix.os }}.zip . && cd .. && gh release upload v0.1.0 diag-${{ matrix.os }}.zip --clobber
