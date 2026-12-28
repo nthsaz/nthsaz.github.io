@@ -9,7 +9,7 @@ import { Beat, FixedLoop } from '../src/ui/loop';
 import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
 import { firstQuality, readSettings, secondChance } from '../src/ui/settings';
 import { Fuse, lighter } from '../src/ui/fuse';
-import { openStore } from '../src/ui/storage';
+import { keepForGood, openStore } from '../src/ui/storage';
 
 describe('laço de 60 Hz', () => {
   test('mesmo tempo, mesmos passos, seja qual for a tela', () => {
@@ -144,6 +144,13 @@ describe('jornada em duas abas', () => {
 
 test('número e palavra concordam', () => {
   expect([count(0, 'alma', 'almas'), count(1, 'alma', 'almas'), count(1200, 'alma', 'almas')]).toEqual(['0 almas', '1 alma', '1.200 almas']);
+});
+
+test('pede ao navegador para guardar a jornada, menos onde isso vira pergunta', () => {
+  let asked = 0; const nav = (userAgent: string, persist?: () => Promise<boolean>) => ({ userAgent, storage: persist ? { persist } : undefined }) as unknown as Navigator;
+  keepForGood(nav('Chrome/150', () => { asked++; return Promise.reject(new Error('no')); })); expect(asked).toBe(1);
+  keepForGood(nav('Firefox/150', () => { asked++; return Promise.resolve(true); })); expect(asked).toBe(1);
+  keepForGood(nav('Safari/600')); keepForGood(nav('x', () => { throw new Error('SecurityError'); }));
 });
 
 describe('a page the system closed', () => {

@@ -27,3 +27,8 @@ export function openStore(open: () => Storage = () => window.localStorage): Stor
     },
   };
 }
+
+/** Asks the browser not to throw the journey away when the disk fills up. Firefox would stop the player with a question about it. */
+export function keepForGood(nav: Pick<Navigator, 'userAgent' | 'storage'> = navigator) {
+  try { if (!/firefox/i.test(nav.userAgent)) nav.storage?.persist?.().catch(() => {}); } catch { /* not offered here */ }
+}

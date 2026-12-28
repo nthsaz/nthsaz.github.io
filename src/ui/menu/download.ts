@@ -15,7 +15,7 @@ export function downloadScreen(ctx: Ctx): Screen & { refreshGlyphs(): void } {
   const parts = {
     windows: part('Windows', 'O arquivo ainda não tem assinatura digital, então o Windows avisa que não conhece o autor. Escolha “Mais informações” e depois “Executar assim mesmo”.', file('windows-instalador.exe', 'Instalador'), file('windows-portatil.exe', 'Sem instalar')),
     android: part('Android', 'Para Android 8 ou mais novo. Abra o arquivo no celular e permita instalar deste local quando ele perguntar.', file('android.apk', 'Aplicativo para Android')),
-    apple: part('iPhone, iPad e Mac', 'Aqui o próprio site vira aplicativo. No iPhone e no iPad, toque em Compartilhar e em “Adicionar à Tela de Início”. No Mac, abra o site no Safari e escolha Arquivo e “Adicionar ao Dock”.'),
+    apple: part('iPhone, iPad e Mac', 'Aqui o próprio site vira aplicativo. No iPhone e no iPad, toque em Compartilhar e em “Adicionar à Tela de Início”. No Mac, abra o site no Safari e escolha Arquivo e “Adicionar ao Dock”. Assim a jornada fica guardada: o Safari apaga o que os sites salvaram depois de uma semana sem visita.'),
     linux: part('Linux', 'Marque o arquivo como executável antes de abrir.', file('linux.AppImage', 'AppImage')),
   };
   const mine = parts[deviceOf(navigator.userAgent)];

@@ -27,7 +27,7 @@ import { titleScreen } from './menu/title';
 import { backStep, inPhoneApp, wantsWorker } from './native';
 import { Pace } from './pace';
 import { type Settings, SettingsStore } from './settings';
-import { openStore } from './storage';
+import { keepForGood, openStore } from './storage';
 import { Fuse, lighter } from './fuse';
 
 export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
@@ -301,7 +301,7 @@ export class App implements Ctx {
     if (boot) { boot.id = ''; boot.classList.add('gone'); setTimeout(() => boot.remove(), 900); }
   }
   private play(game: Game) {
-    this.game = game; this.scene = 'play'; this.stopped = false; this.timers.length = 0; this.playing.set(true);
+    this.game = game; this.scene = 'play'; this.stopped = false; this.timers.length = 0; this.playing.set(true); keepForGood();
     this.renderer?.setTitleMode(false); this.audio.setTitle(false); this.audio.settle(game.state);
     this.loop.reset(); this.hints.reset(); this.arrive(); this.grabT = 0;
     this.menus.clear();
