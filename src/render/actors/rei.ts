@@ -1,6 +1,6 @@
 import { type Bind, L, type Part, type V2, type V3, box, cone, curve, ellipsoid, join, lathe, loft, prism, sheet, surf, torus, tube } from '../core/sculpt';
 import { TAU, fbm3, hash, lerp, noise3, sat, smooth } from '../core/math';
-import { DARK, type Model, addLined, cape, handBell, limbPlate, newModel, pair } from './anatomy';
+import { DARK, type Model, cape, handBell, limbPlate, newModel, pair } from './anatomy';
 import { B, LEFT, auto, human, makeRig, onBone, scaleDims } from './rig';
 
 /** The King without a Clapper: a cathedral bell that learned to walk. The bell is his ribcage, its canons are his crown,
@@ -13,7 +13,7 @@ const bellR = (h: number): number => { for (let i = 1; i < PROF.length; i++) if 
 
 export function buildRei(phase: number): Model {
   const m = newModel(makeRig(REI_DIMS), 4.4), r = m.rig, d = r.d, b = m.b, cy = r.joint[B.CHEST][1], hd = r.joint[B.HEAD][1], split = phase > 1;
-  const bronze = surf(0x8a5f34, L.METAL, 0.4, 1), bright = surf(0xd0a058, L.METAL, 0.28, 1), dark = surf(0x4a3524, L.METAL, 0.5, 0.95), iron = surf(0x34353a, L.METAL, 0.5, 0.92), under = surf(0x201c1c, L.CLOTH, 0.98), robe = surf(split ? 0x4a1512 : 0x651d1f, L.CLOTH, 0.85), robeIn = surf(0x1f0b0c, L.CLOTH, 0.98), fur = surf(0xb9ad97, L.GRASS, 0.98), gold = surf(0xd9ac5e, L.METAL, 0.25, 1);
+  const bronze = surf(0x8a5f34, L.METAL, 0.4, 1), bright = surf(0xd0a058, L.METAL, 0.28, 1), dark = surf(0x4a3524, L.METAL, 0.5, 0.95), under = surf(0x201c1c, L.CLOTH, 0.98), robe = surf(split ? 0x4a1512 : 0x651d1f, L.CLOTH, 0.85), robeIn = surf(0x1f0b0c, L.CLOTH, 0.98), fur = surf(0xb9ad97, L.GRASS, 0.98), gold = surf(0xd9ac5e, L.METAL, 0.25, 1);
   const inner = split ? surf(0xffa040, L.PLAIN, 0.5, 0, 1) : surf(0xffc27a, L.PLAIN, 0.5, 0, 0.5), melt = surf(0xff7a26, L.PLAIN, 0.6, 0, 0.95);
   const Y0 = 1.22, at = (a: number, h: number, o = 0): V3 => { const q = bellR(h) + o; return [-Math.sin(a) * q, Y0 + h, -Math.cos(a) * q]; };
   b.shade = (x, y, z, _a, ny, _c, rgb) => {
@@ -99,4 +99,3 @@ function addTrim(m: Model, s: ReturnType<typeof surf>, thin: boolean): void {
     m.b.add(t, s, { bind: (_x, _y, _z, out, _u, v) => { const f = Math.min(c.rows - 1.001, Math.max(0, v * pts.length - 1)), k = Math.floor(f); out[0] = c.bone + col * c.rows + k; out[1] = 1 - (f - k); out[2] = c.bone + col * c.rows + k + 1; out[3] = f - k; } });
   }
 }
-export const _r = [addLined];

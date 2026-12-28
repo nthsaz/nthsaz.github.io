@@ -40,7 +40,7 @@ export class Crowd {
       const seen = view.intersectsSphere(ball), cd = Math.hypot(a.x - cx, a.z - cz);
       if (!seen && d > 13 && a !== p) { if (v.visible) v.setVisible(false); continue; }
       if (!v.visible) v.setVisible(true);
-      v.update(a, a === p ? this.fightT > 0 : a.aggro, null);
+      v.update(a, a === p ? this.fightT > 0 : a.aggro);
       v.setFar(cd > (BOSS.has(a.kind) ? 24 : x.q === 'baixa' ? 9 : 15)); v.setShadow(cd < (BOSS.has(a.kind) ? 40 : x.q === 'baixa' ? 12 : 26));
       if (v.gone >= 1) v.setVisible(false);
     }

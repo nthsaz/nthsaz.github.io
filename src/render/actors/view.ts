@@ -10,7 +10,7 @@ import { BODY_DEPTH, Rigid } from '../core/rigid';
 import { visibleY } from '../world/ground';
 import { Animator, fallTime } from './animator';
 import { Body, GAIT, type Gait, type Hands } from './body';
-import { Cloth, type ClothWorld, mulAffine } from './cloth';
+import { Cloth, type ClothWorld } from './cloth';
 import { type ArmKit, type Kit, type Kits, kitKey } from './kits';
 import { C, CONTACT, type Key, type Style, makeStyle } from './pose';
 import { B, type Rig } from './rig';
@@ -90,7 +90,6 @@ export class Skin {
       }
       out.set(mR.elements, e.bone * 16);
     }
-    void mulAffine;
   }
   dispose(): void { this.mesh.removeFromParent(); this.cast?.removeFromParent(); this.shell?.removeFromParent(); (this.shell?.material as UberMaterial | undefined)?.dispose(); this.sk.dispose(); }
 }
@@ -185,7 +184,7 @@ export class ActorView {
   /** How much of the weapon can run out through the hands before they come to its end. */
   private slack(one: boolean): number { const a = this.arm; return !a || this.bow ? 0 : Math.max(0, -a.butt - (a.grip2 > 0 ? 0.12 : 0.28) * this.u) * (one ? 0.6 : 1); }
 
-  update(a: Actor, fight: boolean, fight2: ActorView | null): void {
+  update(a: Actor, fight: boolean): void {
     const x = this.x, { dt, alpha, time } = x, A = a.action, boss = this.skins.size > 0 && /\d$/.test(this.key);
     // --- place
     const jump = Math.hypot(a.x - a.px, a.z - a.pz) > 2, k = jump ? 1 : alpha;
@@ -222,9 +221,8 @@ export class ActorView {
     this.bound.center.set(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z); this.bound.radius = this.height * 0.95 + (this.arm?.tip ?? 0) * 0.6;
     this.volumes();
     this.skin.pose(this.skinM, dt, time, cw, pose[C.EX], this.vel.x, this.vel.z, this.vyaw, true);
-    this.items(a, t, pose[C.TWO]);
+    this.items(a, t);
     this.surface(a, t);
-    void fight2; void smooth;
   }
 
   /** Capsules around legs and torso for the cloth. */
@@ -241,8 +239,8 @@ export class ActorView {
   }
 
   private put(m: Mesh, w: Matrix4): void { m.matrixWorld.copy(w); }
-  private items(a: Actor, t: number, two: number): void {
-    const b = this.body, A = a.action, vis = this.visible; this.cutting = 0; void two;
+  private items(a: Actor, t: number): void {
+    const b = this.body, A = a.action, vis = this.visible; this.cutting = 0;
     if (this.armMesh && this.arm) {
       this.put(this.armMesh, b.weapon); this.armMesh.visible = vis;
       const m = A.move, ph = m && A.kind === 'attack' ? this.anim.phase : 0;

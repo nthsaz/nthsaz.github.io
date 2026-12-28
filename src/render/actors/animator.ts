@@ -48,7 +48,6 @@ export class Animator {
   fresh = true;
 
   constructor(private style: Style, private readonly who: ActorKind, private readonly u: number, id: number) { this.seed = id * 1.7; this.setStyle(style); }
-  get twoHanded(): boolean { return this.style.two; }
   setStyle(s: Style): void {
     this.style = s; this.tracks.clear(); this.moves = bodyMoves(s, s.ready);
     const a = ACTS[this.who] ?? {};

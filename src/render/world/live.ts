@@ -5,11 +5,12 @@ import type { Kits } from '../actors/kits';
 import { toGeometry } from '../core/bake';
 import { Glow } from '../core/glsl';
 import { GLSL_COMMON, type Globals, type UberMaterial, createUber } from '../core/materials';
-import { damp, easeInOut, hash, sat } from '../core/math';
+import { damp, easeInOut, hash } from '../core/math';
 import type { Quality } from '../api';
 import { CAST } from '../core/mirror';
 import { Rigid } from '../core/rigid';
 import { setDetail } from '../core/sculpt';
+import { bronzeFind, charmFind, coatFind, dropFinds } from '../items/finds';
 import * as S from './stone';
 
 /** Things in the world that move or change: bells, gates, the lever, pickups and the echo's mark. */
@@ -24,11 +25,11 @@ export class Live {
   private readonly bells: { id: string; bell: Mesh; fire: Mesh; swing: number; v: number; on: number }[] = [];
   private readonly gates: GateView[] = []; private lever!: Mesh; private leverK = -1; private readonly picks = new Map<string, PickView>();
   private readonly echo = new Group(); private echoBell!: Mesh; private echoK = 0;
-  private first = true;
+  private first = true; private readonly fine: number;
 
   constructor(private readonly G: Globals, private readonly kits: Kits, q: Quality, scene: Scene) {
     this.cold = createUber(G, 'body', q); this.lit = createUber(G, 'body', q); this.item = createUber(G, 'body', q); this.ghost = createUber(G, 'body', q, true);
-    this.cold.u.uRim.value.set(0.12, 0.18, 0.2, 3); this.lit.u.uRim.value.set(0.9, 0.55, 0.22, 2.4); this.lit.u.uSheen.value.set(1, 0.62, 0.25, 0.5); this.item.u.uRim.value.set(0.9, 0.8, 0.55, 2); this.item.u.uSheen.value.set(1, 0.8, 0.5, 0.35); this.ghost.u.uRim.value.set(0.3, 1.25, 1.05, 2);
+    this.cold.u.uRim.value.set(0.12, 0.18, 0.2, 3); this.lit.u.uRim.value.set(0.9, 0.55, 0.22, 2.4); this.lit.u.uSheen.value.set(1, 0.62, 0.25, 0.14); this.item.u.uRim.value.set(0.8, 0.68, 0.45, 2.4); this.item.u.uSheen.value.set(1, 0.8, 0.5, 0.05); this.ghost.u.uRim.value.set(0.3, 1.25, 1.05, 2);
     this.fog = new Glow({
       name: 'nevoa', uniforms: { ...G, uK: { value: 0 }, uSee: { value: 1 } }, transparent: true, depthWrite: false, side: DoubleSide,
       vertexShader: `varying vec2 vP; varying vec3 vWp; void main() { vP = position.xy; vec4 w = modelMatrix * vec4( position, 1.0 ); vWp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -51,7 +52,7 @@ void main() {
   gl_FragColor = finish( vec4( sane( col ), share( al ) ) );
 }`,
     });
-    setDetail(q === 'alta' ? 0.86 : q === 'media' ? 0.7 : 0.4); this.build(); setDetail(1); scene.add(this.root);
+    this.fine = q === 'alta' ? 0.86 : q === 'media' ? 0.7 : 0.4; dropFinds(); setDetail(this.fine); this.build(); setDetail(1); scene.add(this.root);
   }
 
   private mesh(geo: ReturnType<typeof toGeometry>, mat: UberMaterial): Mesh { const m = new Rigid(geo, mat); m.castShadow = m.receiveShadow = true; m.layers.enable(CAST); return m; }
@@ -81,8 +82,7 @@ void main() {
     if (it.type === 'weapon') { const a = this.kits.arm(it.id); prop = this.mesh(a.geo, this.item); prop.rotation.set(0.13, h * 6, Math.PI + 0.1, 'YXZ'); prop.position.y = a.tip * 0.86; }
     else if (it.type === 'shield') { prop = this.mesh(this.kits.shield(it.id).geo, this.item); prop.rotation.set(-0.35, h * 6, 0, 'YXZ'); prop.position.y = it.id === 'broquel' ? 0.42 : 0.78; }
     else if (it.type === 'flask') { prop = this.mesh(this.kits.arm('frasco').geo, this.item); prop.position.y = 0.75; prop.scale.setScalar(1.5); }
-    else if (it.type === 'bronze') { prop = this.mesh(this.bells[0].bell.geometry as ReturnType<typeof toGeometry>, this.lit); prop.position.y = 0.95; prop.scale.setScalar(0.62); }
-    else { prop = this.mesh(this.bells[0].bell.geometry as ReturnType<typeof toGeometry>, this.item); prop.position.y = 1.0; prop.scale.setScalar(it.type === 'charm' ? 0.42 : 0.7); }
+    else { setDetail(this.fine); prop = this.mesh(toGeometry(it.type === 'bronze' ? bronzeFind() : it.type === 'charm' ? charmFind(it.id) : coatFind(it.id)), this.item); setDetail(1); prop.position.y = it.type === 'armor' ? 0.62 : 0.72; if (it.type === 'armor') prop.scale.setScalar(1.15); }
     g.add(prop); this.root.add(g);
     return { id: p.id, root: g, prop, x: p.x, y: p.y, z: p.z };
   }
@@ -95,7 +95,7 @@ void main() {
     const p = s.progress;
     for (const b of this.bells) {
       const on = p.bells.includes(b.id) ? 1 : 0; b.on = this.first ? on : damp(b.on, on, 5, dt); b.bell.material = on ? this.lit : this.cold; b.fire.visible = on > 0;
-      b.v += (-b.swing * 24 - b.v * 0.75) * dt; b.swing += b.v * dt; b.bell.rotation.set(0, 0, b.swing * 0.5 + (on ? Math.sin(time * 1.1) * 0.018 : 0)); if (on) b.fire.scale.setScalar(1); void sat;
+      b.v += (-b.swing * 24 - b.v * 0.75) * dt; b.swing += b.v * dt; b.bell.rotation.set(0, 0, b.swing * 0.5 + (on ? Math.sin(time * 1.1) * 0.018 : 0)); if (on) b.fire.scale.setScalar(1);
     }
     this.lit.u.uGlow.value = 0.9 + Math.sin(time * 9.3) * 0.07 + Math.sin(time * 15.7) * 0.05;
     for (const v of this.gates) {

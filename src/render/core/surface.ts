@@ -110,7 +110,12 @@ float moonlit() {
   if ( ! receiveShadow || c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0 ) return 1.0;
   #if Q > 0
   float k = 0.0, a = grain() * 6.28318; vec2 w = directionalLightShadows[ 0 ].shadowRadius / directionalLightShadows[ 0 ].shadowMapSize;
-  for ( int i = 0; i < 5; i ++ ) { float f = float( i ), t = f * 2.39996323 + a; k += textureLod( directionalShadowMap[ 0 ], vec3( c.xy + vec2( cos( t ), sin( t ) ) * sqrt( ( f + 0.5 ) * 0.2 ) * w, c.z ), 0.0 ); }
+  // written out five times by three.js: Direct3D takes a comparison for a read that needs slopes, and wants none of those in a loop
+  #pragma unroll_loop_start
+  for ( int i = 0; i < 5; i ++ ) {
+    { float f = float( UNROLLED_LOOP_INDEX ), t = f * 2.39996323 + a; k += textureLod( directionalShadowMap[ 0 ], vec3( c.xy + vec2( cos( t ), sin( t ) ) * sqrt( ( f + 0.5 ) * 0.2 ) * w, c.z ), 0.0 ); }
+  }
+  #pragma unroll_loop_end
   return k * 0.2;
   #else
   return textureLod( directionalShadowMap[ 0 ], c, 0.0 );
@@ -253,7 +258,7 @@ void main() {
 
   #ifdef K_BODY
   // --- what makes a body stand out: its rim, the sheen of a tempered blade, the flash of a blow, the embers of its end
-  float edge = share( 1.0 - abs( dot( nrm, eye ) ) ), alpha = 1.0;
+  float edge = 1.0 - abs( dot( nrm, eye ) ), alpha = 1.0; edge = share( edge - fwidth( edge ) * 0.3 ); // a fold narrower than a pixel does not sparkle
   if ( uGhost > 0.5 ) { // an echo: hollow light that runs upwards, dense only at the silhouette
     float run = noiseGrad( vec2( ( vBind.x + vBind.z ) * 0.9, vBind.y * 0.7 - uTime * 0.23 ), vec2( ( gx.x + gx.z ) * 0.9, gx.y * 0.7 ), vec2( ( gy.x + gy.z ) * 0.9, gy.y * 0.7 ) ).g;
     float fine = noiseGrad( vec2( vBind.x - vBind.z, vBind.y * 1.6 - uTime * 0.5 ) * 1.3, vec2( gx.x - gx.z, gx.y * 1.6 ) * 1.3, vec2( gy.x - gy.z, gy.y * 1.6 ) * 1.3 ).r;

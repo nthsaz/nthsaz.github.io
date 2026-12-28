@@ -1,8 +1,8 @@
 import type { ArmorId } from '../../shared/types';
-import { L, type Part, type V3, box, chain, curve, ellipsoid, join, lathe, loft, mixHex, prism, ring, sheet, skinRings, surf, torus, tube } from '../core/sculpt';
-import { TAU, fbm3, lerp, noise3, sat, smooth } from '../core/math';
-import { DARK, type Model, TORSO, addLined, arms, band, buckle, cape, handBell, hood, legs, limbPlate, mantle, newModel, pair, rivet, skirt, torsoBind, torsoPart, windings } from './anatomy';
-import { B, LEFT, along, auto, human, makeRig, onBone } from './rig';
+import { L, type Part, type V3, box, chain, curve, ellipsoid, join, lathe, loft, prism, ring, sheet, skinRings, surf, torus, tube } from '../core/sculpt';
+import { TAU, lerp, noise3, sat, smooth } from '../core/math';
+import { DARK, type Model, TORSO, arms, band, buckle, cape, handBell, hood, legs, limbPlate, mantle, newModel, pair, rivet, skirt, torsoBind, torsoPart, windings } from './anatomy';
+import { B, LEFT, auto, human, makeRig, onBone } from './rig';
 
 /** The wanderer. One silhouette (deep hood, uneven cape, bell at the hip), four very different outfits. */
 export const PLAYER_DIMS = human({ thigh: 0.455, shin: 0.445, shX: 0.2 });
@@ -57,7 +57,7 @@ function shiftCloth(m: Model, x: number, y: number, z: number): void {
 }
 
 function pilgrim(m: Model): void { // Manto do Peregrino
-  const wool = surf(0x7d3d24, L.CLOTH, 0.92), wool2 = surf(0x361b11, L.CLOTH, 0.98), tunic = surf(0x575a49, L.CLOTH, 0.92), leather = surf(0x553924, L.LEATHER, 0.62), r = m.rig, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1];
+  const wool = surf(0x68392a, L.CLOTH, 0.92), wool2 = surf(0x2c1912, L.CLOTH, 0.98), tunic = surf(0x575a49, L.CLOTH, 0.92), leather = surf(0x553924, L.LEATHER, 0.62), r = m.rig, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1];
   m.b.shade = (x, y, _z, _a, _b, _c, rgb) => { const d = smooth(0.7, 0.1, y + noise3(x * 8, y * 8, 4) * 0.14) * 0.42; for (let k = 0; k < 3; k++) rgb[k] = lerp(rgb[k], [0.4, 0.34, 0.27][k], d); };
   legs(m, { cloth: surf(0x3d3a33, L.CLOTH, 0.92), boot: leather, sole: surf(0x1f1712, L.LEATHER, 0.9), bootTop: 0.72 });
   for (const f of [0.35, 0.62]) pair(m, torus(0.079, 0.007, 16, 6).map(p => { p[2] *= 1.07; p[1] += p[0] * 0.06; }).move(r.d.hipX, 0.085 + 0.445 * f, 0.01), surf(0x2f2016, L.LEATHER, 0.6), l => ({ bind: l ? B.SHIN_L : B.SHIN_R }));
@@ -88,7 +88,7 @@ function plateSet(m: Model, bone: number, plates: Parameters<typeof limbPlate>[0
   for (const o of plates) pair(m, onBone(m.rig, bone, limbPlate(o)), s, l => ({ bind: l ? LEFT(bone) : bone, crease: 40 }));
 }
 function oathknight(m: Model): void { // Arnês do Juramentado
-  const steel = surf(0x8f979e, L.PLATE, 0.36, 1), edge = surf(0xb79a62, L.METAL, 0.4, 1), mail = surf(0x5f666c, L.MAIL, 0.5, 0.9), tab = surf(0x2f4256, L.CLOTH, 0.9), tabIn = surf(0x18222d, L.CLOTH, 1), strap = surf(0x33261c, L.LEATHER, 0.7), r = m.rig, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1], hd = r.joint[B.HEAD][1];
+  const steel = surf(0x8f979e, L.PLATE, 0.36, 1), edge = surf(0xb79a62, L.METAL, 0.4, 1), mail = surf(0x5f666c, L.MAIL, 0.5, 0.9), tab = surf(0x323e4b, L.CLOTH, 0.9), tabIn = surf(0x181d24, L.CLOTH, 1), strap = surf(0x33261c, L.LEATHER, 0.7), r = m.rig, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1], hd = r.joint[B.HEAD][1];
   legs(m, { cloth: mail, boot: steel, sole: surf(0x1c1a18, L.LEATHER, 0.9), bootTop: 0.4, k: 1.04 });
   plateSet(m, B.SHIN_R, [{ y0: -0.045, y1: -0.36, r0: 0.082, r1: 0.062, arc: 3.6, face: 0, thick: 0.009, flare: 0.007, ridge: 0.008, z: 0.012, nv: 8 }], steel);
   plateSet(m, B.SHIN_R, [{ y0: 0.075, y1: -0.05, r0: 0.082, r1: 0.084, arc: 2.6, face: 0, thick: 0.011, ridge: 0.026, z: 0.002, point: 0.03, nv: 6 }, { y0: 0.045, y1: -0.02, r0: 0.075, r1: 0.075, arc: 1.5, face: 1.5, thick: 0.009, ridge: 0.03, nv: 4 }], steel);
@@ -108,14 +108,13 @@ function oathknight(m: Model): void { // Arnês do Juramentado
   plateSet(m, B.FORE_R, [{ y0: -0.05, y1: -0.25, r0: 0.062, r1: 0.045, arc: 4.6, face: 0.9, thick: 0.008, flare: 0.008, ridge: 0.004, nv: 6 }], steel);
   plateSet(m, B.FORE_R, [{ y0: 0.06, y1: -0.045, r0: 0.066, r1: 0.066, arc: 2.6, face: 2.5, thick: 0.009, ridge: 0.026, nv: 5 }], steel);
   plateSet(m, B.ARM_R, [{ y0: -0.12, y1: -0.25, r0: 0.076, r1: 0.066, arc: 3.4, face: 1.3, thick: 0.008, nv: 4 }], steel);
-  // layered pauldrons; the left one is larger and carries a haute-piece
+  // layered pauldrons: a closed cap over the joint and three lames sliding under it, the rims gilt; the left one is larger
   for (const l of [false, true]) for (let i = 0; i < 4; i++) {
-    const g = 0.108 + (l ? 0.018 : 0) - i * 0.006, p = sheet(12, 5, (q, v) => { const a = lerp(-1.75, 1.75, q), e = lerp(0.06, 0.62, v) + i * 0.4, c = Math.cos(e - 0.25), s = Math.sin(e - 0.25); return [Math.cos(a) * g * (0.55 + 0.45 * s) * 0.9 + 0.0, c * g * 0.95 - i * 0.012, Math.sin(a) * g * (0.62 + 0.42 * s)]; }, 0.009);
-    p.rz(-0.35).move(r.d.shX - 0.005, cy + r.d.shY + 0.006 - i * 0.012, 0);
-    if (l) p.mirrorX();
-    m.b.add(p, i ? steel : edge, { bind: auto(r, l ? [B.CLAV_L, B.ARM_L] : [B.CLAV_R, B.ARM_R], 3), crease: 40 });
+    const g = 0.104 + (l ? 0.013 : 0) - i * 0.0045, from = i ? 0.62 + i * 0.36 : 0.02, to = from + (i ? 0.52 : 0.98), wide = i ? 1.72 : 2.3;
+    const at = (q: number, v: number, out = 0): V3 => { const a = lerp(-wide, wide, q), e = lerp(from, to, v), R = e > 1.4 ? 0.985 - (e - 1.4) * 0.1 : Math.sin(e), y = e > 1.4 ? 0.17 - (e - 1.4) * 1.05 : Math.cos(e); return [Math.cos(a) * (g * R * 0.92 + out), y * g * 0.86, Math.sin(a) * (g * R * 1.06 + out)]; };
+    const put = (p: Part): Part => { p.rz(-0.3).move(r.d.shX - 0.012, cy + r.d.shY - 0.004, 0); return l ? p.mirrorX() : p; }, bind = { bind: auto(r, l ? [B.CLAV_L, B.ARM_L] : [B.CLAV_R, B.ARM_R], 3), crease: 40 };
+    m.b.add(put(sheet(14, i ? 3 : 6, (q, v) => at(q, v), 0.009)), steel, bind); if (i !== 2) m.b.add(put(tube([...Array(13)].map((_, k) => at(k / 12, 1, 0.002)), 0.005, 5)), edge, bind);
   }
-  m.b.add(sheet(8, 4, (u, v) => [-0.225 - 0.012 * Math.sin(v * 3), cy + 0.26 + v * 0.085 * Math.sin(u * Math.PI), lerp(-0.1, 0.1, u)], 0.009), steel, { bind: auto(r, [B.CLAV_L, B.CHEST], 3) });
   // helm: rounded skull, keel, pierced visor drawn to a blunt point
   const helm = sheet(28, 12, (q, v) => { const a = -q * TAU, s = Math.sin(a), c = Math.cos(a), f = sat(-c), e = lerp(1.52, -0.72, v), rr = Math.max(0.02, Math.cos(e * 0.98)), y = Math.sin(e) * 0.142; const pt = Math.pow(f, 3) * smooth(0.45, 0.75, v) * 0.04; return [s * 0.104 * rr, y, c * (0.122 * rr + pt)]; }, 0.01, { closedU: true }).move(0, hd + 0.075, -0.012);
   m.b.add(helm, steel, { bind: B.HEAD, crease: 40 });
@@ -172,4 +171,3 @@ export function buildPlayer(armor: ArmorId): Model {
   m.b.shade = null;
   return m;
 }
-export const _unused = [TAU, fbm3, mixHex, addLined, along];

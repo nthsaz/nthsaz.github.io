@@ -47,7 +47,7 @@ export class Previews {
     this.show(it); const dt = Math.min(0.1, Math.max(0.001, time - this.last)); this.last = time;
     const fog = G.uFog.value.x, amb = G.uAmb.value, moon = MOON.copy(G.uMoonDir.value); G.uFog.value.x = 0; G.uAmb.value = 1.5; G.uMoonDir.value.set(-0.4, 0.5, 0.75).normalize();
     if (this.mesh) { const s = this.mesh.geometry.boundingSphere!, a = it.shield ? Math.PI + Math.sin(time * 0.7) * 0.85 : time * 0.7, r = it.shield ? 0 : -0.62; this.mesh.rotation.set(0, a, r, 'ZYX'); this.mesh.position.copy(s.center).multiplyScalar(-1).applyEuler(this.mesh.rotation); }
-    if (this.view) { const a = actor(it.armor!); a.yaw = a.pyaw = Math.PI + Math.sin(time * 0.45) * 0.9; this.ctx.time = time; this.ctx.dt = dt; this.ctx.air.t = time; this.view.update(a, false, null); }
+    if (this.view) { const a = actor(it.armor!); a.yaw = a.pyaw = Math.PI + Math.sin(time * 0.45) * 0.9; this.ctx.time = time; this.ctx.dt = dt; this.ctx.air.t = time; this.view.update(a, false); }
     const old = gl.getRenderTarget(), alpha = gl.getClearAlpha(), auto = gl.shadowMap.autoUpdate, exp = gl.toneMappingExposure; gl.shadowMap.autoUpdate = false; gl.toneMappingExposure = 1.15; gl.setRenderTarget(this.rt); gl.setClearAlpha(0); gl.clear(); gl.render(this.scene, this.cam);
     if (this.post) this.post.portrait(this.rt, this.out!, 1.15);
     gl.readRenderTargetPixels(this.out ?? this.rt, 0, 0, w, h, this.px); gl.setRenderTarget(old); gl.setClearAlpha(alpha); gl.shadowMap.autoUpdate = auto; gl.toneMappingExposure = exp; G.uFog.value.x = fog; G.uAmb.value = amb; G.uMoonDir.value.copy(moon);

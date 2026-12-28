@@ -18,15 +18,9 @@ export const lerpAngle = (a: number, b: number, t: number): number => a + wrapPi
 export const dampAngle = (a: number, b: number, rate: number, dt: number): number => a + wrapPi(b - a) * (1 - Math.exp(-rate * dt));
 
 export const easeOut = (t: number, p = 3): number => 1 - Math.pow(1 - sat(t), p);
-export const easeIn = (t: number, p = 3): number => Math.pow(sat(t), p);
 export const easeInOut = (t: number): number => {
   t = sat(t);
   return t * t * t * (t * (t * 6 - 15) + 10);
-};
-/** Overshoots past 1 by roughly `s` before settling. */
-export const easeOutBack = (t: number, s = 1.4): number => {
-  t = sat(t) - 1;
-  return 1 + t * t * ((s + 1) * t + s);
 };
 /** 0 -> 1 -> 0 bump. */
 export const bump = (t: number): number => (t <= 0 || t >= 1 ? 0 : Math.sin(t * Math.PI));

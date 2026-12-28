@@ -28,6 +28,13 @@ function stray(code: string): string[] {
   return out;
 }
 
+/** Comparisons with a shadow map in a loop that three.js does not write out: Direct3D counts them among the reads that need slopes, even at a fixed level. */
+function looped(code: string): string[] {
+  const src = code.replace(/#pragma unroll_loop_start\s+for\s*\(\s*int\s+i\s*=\s*(\d+)\s*;\s*i\s*<\s*(\d+)\s*;\s*i\s*\+\+\s*\)\s*{([\s\S]+?)}\s+#pragma unroll_loop_end/g, '$3'), out: string[] = [];
+  for (const m of src.matchAll(/\bfor\s*\(/g)) { let p = 0, i = src.indexOf('{', m.index); const from = i; for (; i < src.length; i++) { if (src[i] === '{') p++; else if (src[i] === '}' && --p === 0) break; } if (/ShadowMap\b/.test(src.slice(from, i))) out.push(src.slice(m.index, m.index + 80)); }
+  return out;
+}
+
 describe('shaders do not lean on what GLSL leaves undefined', () => {
   const all = Object.entries(SRC).filter(([f]) => !f.endsWith('glsl.ts')).map(([f, src]) => [f.replace('../src/render/', ''), glsl(src)] as const).filter(([, g]) => g.length);
 
@@ -46,6 +53,12 @@ describe('shaders do not lean on what GLSL leaves undefined', () => {
   it('would notice one', () => {
     const f = (body: string): number => stray(`void main() { ${body} }`).length;
     expect([f('vec4 a = noiseTex( p ); { float b = fwidth( q ); }'), f('if ( noiseTex( p ).r > 0.5 ) a = 1.0;'), f('if ( k > 1 ) a = noiseTex( p );'), f('for ( int i = 0; i < 5; i ++ ) { a += texture( t, p ); }'), f('if ( a < 0.1 ) discard; b = texture2D( t, p );'), f('if ( k ) { a = 1.0; } else a = dFdx( p );')]).toEqual([0, 0, 1, 1, 1, 1]);
+  });
+
+  it.each(all)('%s: no comparison with a shadow map inside a loop', (_name, parts) => { for (const t of parts) expect(looped(t)).toEqual([]); });
+  it('would notice that too, but not in a loop three.js writes out', () => {
+    const tap = '{ k += textureLod( directionalShadowMap[ 0 ], c, 0.0 ); }';
+    expect(looped(`for ( int i = 0; i < 5; i ++ ) ${tap}`)).toHaveLength(1); expect(looped(`#pragma unroll_loop_start\nfor ( int i = 0; i < 5; i ++ ) { ${tap}\n}\n#pragma unroll_loop_end`)).toEqual([]);
   });
 
   it.each(all)('%s: every colour written to the picture is finite and never negative', (_name, parts) => {

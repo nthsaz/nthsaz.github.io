@@ -340,7 +340,9 @@ export const doorLeaf = (h = 3.7, half = 4): Baked => make(b => {
 
 export const leverBase = (t: Tone): Baked => make(b => {
   b.add(at(box(0.9, 0.3, 0.9, 0.05), 0, 0.12, 0), blocks(t.dark)); b.add(at(box(0.5, 0.8, 0.46, 0.04, 0.85), 0, 0.62, 0), blocks(t.stone)); for (const q of [-1, 1]) b.add(at(lathe([[0.19, -0.03], [0.21, 0], [0.19, 0.03]], 14, undefined, true).rz(Math.PI / 2), q * 0.16, 1.02, 0), IRON);
-  b.add(chain([[0.0, 0.95, -0.22], [0, 1.8, -0.5], [0, 3.6, -0.62]], 0.16, 0.022, 7), IRON);
+  b.add(chain([[0.0, 0.95, -0.22], [0, 1.8, -0.5], [0, 3.6, -0.62]], 0.16, 0.022, 7), IRON); emblem(b, 0.1, 0, 0.66, 0.225, BRONZE);
+  // whoever comes for the gate finds it by its candles
+  for (const [x, z, s] of [[0.35, 0.34, 3], [-0.36, 0.33, 5], [0.36, -0.3, 9]]) candles(b, x, 0.27, z, 4, s, 0.075);
 }, 30);
 export const leverArm = (): Baked => make(b => { b.add(tube([[0, 0, 0], [0, 0.92, 0]], 0.032, 7), IRON); b.add(at(ellipsoid(0.075, 0.075, 0.075, 10, 8), 0, 0.96, 0), BRONZE); b.add(at(lathe([[0.1, -0.12], [0.1, 0.12]], 12, undefined, true).rz(Math.PI / 2), 0, 0, 0), BRONZE); }, 20, 0.4, false);
 

@@ -1,7 +1,7 @@
 import { L, type V2, type V3, box, chain, cone, curve, ellipsoid, join, lathe, loft, prism, sheet, surf, torus, tube } from '../core/sculpt';
 import { TAU, fbm3, hash, lerp, noise3, sat, smooth } from '../core/math';
-import { DARK, type Model, TORSO, addLined, arms, band, cape, handBell, legs, newModel, pair, skirt, torsoBind, torsoPart, windings } from './anatomy';
-import { B, LEFT, auto, human, makeRig, onBone, scaleDims } from './rig';
+import { DARK, type Model, addLined, arms, band, cape, handBell, lay, legs, newModel, pair, skirt, torsoBind, torsoPart, windings } from './anatomy';
+import { B, auto, human, makeRig, onBone, scaleDims } from './rig';
 
 /** Osório, who dug every grave in the city. Broad, bent, arms to his knees; carries a coffin lid as his only armour.
  *  Phase 2: the lid has burst and what was under it holds the halves open like wings. */
@@ -9,16 +9,17 @@ export const COVEIRO_DIMS = { ...scaleDims(human(), 2.02), thigh: 0.78, shin: 0.
 export const GHOST = surf(0x2fc79a, L.BARK, 0.6, 0, 0.2);
 
 export function buildCoveiro(phase: number): Model {
-  const m = newModel(makeRig(COVEIRO_DIMS), 3.6), r = m.rig, d = r.d, b = m.b, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1], hd = r.joint[B.HEAD][1], U = d.u, wild = phase > 1;
+  const m = newModel(makeRig(COVEIRO_DIMS), 3.6), r = m.rig, d = r.d, b = m.b, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1], hd = r.joint[B.HEAD][1], wild = phase > 1;
   const skin = surf(0x66594a, L.LEATHER, 0.72), shirt = surf(0x5a5347, L.CLOTH, 0.96), trou = surf(0x3b372f, L.CLOTH, 0.95), leather = surf(0x51341f, L.LEATHER, 0.6), leather2 = surf(0x2a1a10, L.LEATHER, 0.85), rope = surf(0x7b6a49, L.CLOTH, 0.95), felt = surf(0x2d2a26, L.CLOTH, 0.97), felt2 = surf(0x15130f, L.CLOTH, 1), iron = surf(0x505357, L.METAL, 0.5, 0.92), wood = surf(0x5d4029, L.WOOD, 0.75), brass = surf(0xa9793e, L.METAL, 0.38, 1), beard = surf(0x9c968a, L.BARK, 0.9), eye = wild ? surf(0x59ffd0, L.PLAIN, 0.4, 0, 1) : surf(0xffd08a, L.PLAIN, 0.4, 0, 0.75);
   b.shade = (x, y, z, _a, _b, _c, rgb) => { const g = smooth(1.7, 0.2, y + fbm3(x * 2, y * 2, z * 2, 2) * 0.6) * 0.6; for (let k = 0; k < 3; k++) rgb[k] = lerp(rgb[k], [0.27, 0.23, 0.17][k], g); };
   legs(m, { cloth: trou, boot: leather2, sole: felt2, bootTop: 0.58, k: 1.22 });
   for (const y of [0.3, 0.42]) pair(m, torus(0.175, 0.013, 18, 6).map(p => { p[2] *= 1.08; }).move(d.hipX, d.ankle + 0.76 * y, 0.02), rope, l => ({ bind: l ? B.SHIN_L : B.SHIN_R }));
   // barrel torso with a digger's hump
-  b.add(torsoPart(r, { hips: [0.18, 0.15], waist: [0.19, 0.155], ribs: [0.225, 0.17], chest: [0.25, 0.175], neck: 0.088, belly: 0.035 }, 1).map(p => { const h = smooth(cy - 0.1, cy + 0.32, p[1]) * smooth(cy + 0.75, cy + 0.42, p[1]) * sat(p[2] * 3 + 0.2); p[2] += h * 0.17; p[1] += h * 0.05; const f = fbm3(p[0] * 7, p[1] * 5, p[2] * 7, 2) * 0.028; p[0] += f; p[2] += f; }), shirt, { bind: torsoBind(r) });
+  const trunk = torsoPart(r, { hips: [0.18, 0.15], waist: [0.19, 0.155], ribs: [0.225, 0.17], chest: [0.25, 0.175], neck: 0.088, belly: 0.035 }, 1).map(p => { const h = smooth(cy - 0.1, cy + 0.32, p[1]) * smooth(cy + 0.75, cy + 0.42, p[1]) * sat(p[2] * 3 + 0.2); p[2] += h * 0.17; p[1] += h * 0.05; const f = fbm3(p[0] * 7, p[1] * 5, p[2] * 7, 2) * 0.028; p[0] += f; p[2] += f; }); b.add(trunk, shirt, { bind: torsoBind(r) });
   arms(m, { sleeve: skin, glove: skin, k: 1.32, puff: 1.06, foreK: 1.2 });
   // rolled shirt sleeves, cord round the forearms, a digger's knotted shoulders
-  pair(m, onBone(r, B.ARM_R, loft([{ y: -0.5, rx: 0.17, rz: 0.18 }, { y: -0.44, rx: 0.2, rz: 0.21 }, { y: -0.4, rx: 0.185, rz: 0.195 }, { y: -0.2, rx: 0.222, rz: 0.235 }, { y: 0.03, rx: 0.2, rz: 0.225, x: -0.04 }, { y: 0.15, rx: 0.1, rz: 0.12, x: -0.1 }], 16, 2).noise(0.02, 7, 5)), shirt, l => ({ bind: auto(r, l ? [B.CLAV_L, B.ARM_L] : [B.CLAV_R, B.ARM_R], 5) }));
+  const sleeve = onBone(r, B.ARM_R, loft([{ y: -0.5, rx: 0.17, rz: 0.18 }, { y: -0.44, rx: 0.2, rz: 0.21 }, { y: -0.4, rx: 0.185, rz: 0.195 }, { y: -0.2, rx: 0.222, rz: 0.235 }, { y: 0.03, rx: 0.2, rz: 0.225, x: -0.04 }, { y: 0.15, rx: 0.1, rz: 0.12, x: -0.1 }], 16, 2).noise(0.02, 7, 5)), sleeves = [sleeve, sleeve.clone().mirrorX()];
+  pair(m, sleeve.clone(), shirt, l => ({ bind: auto(r, l ? [B.CLAV_L, B.ARM_L] : [B.CLAV_R, B.ARM_R], 5) }));
   pair(m, onBone(r, B.FORE_R, windings(0.44, 0.16, 0.112, 7, 0.015, 14).move(0, -0.62, 0.006)), rope, l => ({ bind: l ? B.FORE_L : B.FORE_R }));
   // leather apron, split and scarred, plus trouser skirt behind
   skirt(m, { top: py + 0.22, bottom: 0.62, r0: [0.385, 0.32], r1: [0.56, 0.54], s: shirt, lining: felt2, cols: 9, rows: 4, open: 0.62, folds: { n: 7, amp: 0.09, seed: 3 }, torn: 0.36, seed: 18, nu: 40, nv: 9, name: 'coat' });
@@ -26,7 +27,8 @@ export function buildCoveiro(phase: number): Model {
   frontCloth(m, 0.375);
   const bib = sheet(12, 8, (u, v) => { const e = 1 - u * 2, y = lerp(cy + 0.3, py + 0.2, v), w = lerp(0.2, 0.33, v), a = e * 0.85; return [Math.sin(a) / Math.sin(0.85) * w, y, -lerp(0.38, 0.375, v) - 0.045 * Math.sin(v * 3.1) + (1 - Math.cos(a)) * 0.42]; }, 0.024);
   b.add(bib, leather, { bind: auto(r, [B.SPINE, B.CHEST, B.PELVIS], 6) });
-  for (const s of [-1, 1]) b.add(tube(curve([[s * 0.19, cy + 0.29, -0.375], [s * 0.26, cy + 0.46, -0.22], [s * 0.24, cy + 0.54, 0.06], [s * 0.1, cy + 0.35, 0.44], [s * -0.12, cy - 0.05, 0.4]], 16), () => [0.03, 0.009], 6, { ref: [0, 1, 0.2] }), leather2, { bind: auto(r, [B.CHEST, B.SPINE], 4) });
+  const worn = [trunk, bib, ...sleeves];
+  for (const s of [-1, 1]) b.add(tube(lay(curve([[s * 0.19, cy + 0.29, -0.395], [s * 0.26, cy + 0.46, -0.22], [s * 0.24, cy + 0.54, 0.06], [s * 0.1, cy + 0.35, 0.44], [s * -0.12, cy - 0.05, 0.4]], 18), worn, 0.007), () => [0.03, 0.009], 6, { ref: [0, 1, 0.2] }), leather2, { bind: auto(r, [B.CHEST, B.SPINE], 4) });
   b.add(band([0, 1, 2, 3, 4, 5, 6, 7].map(k => ({ a: (k / 7) * TAU, y: py + 0.17 + Math.sin(k) * 0.015, rx: 0.41, rz: 0.345, z: -0.01 })), 0.11, 0.025, 40), leather2, { bind: torsoBind(r) });
   b.add(box(0.17, 0.14, 0.035, 0.012).move(0, py + 0.17, -0.375), brass, { bind: B.PELVIS });
   // lantern at the hip: his only light, always on the reading side
@@ -49,23 +51,22 @@ export function buildCoveiro(phase: number): Model {
 
   // coffin lid
   const lid: V2[] = [[-0.23, -0.98], [0.23, -0.98], [0.42, 0.42], [0.25, 0.92], [-0.25, 0.92], [-0.42, 0.42]], Z = 0.56, LYc = cy + 0.1;
-  const face = (part: V2[], sgn: number, place: (p: import('../core/sculpt').Part) => import('../core/sculpt').Part, bind: number | ReturnType<typeof auto>) => {
+  const face = (part: V2[], place: (p: import('../core/sculpt').Part) => import('../core/sculpt').Part, bind: number | ReturnType<typeof auto>) => {
     b.add(place(prism(part, 0.075, 0.02)), wood, { bind, crease: 35 });
-    void sgn;
   };
   if (!wild) {
     const put = (p: import('../core/sculpt').Part) => p.rx(0.1).move(0, LYc, Z);
-    face(lid, 0, put, B.CHEST);
+    face(lid, put, B.CHEST);
     b.add(put(prism(lid.map(([x, y]) => [x * 1.06, y * 1.03]), 0.05, 0.015, [lid.map(([x, y]) => [x * 0.8, y * 0.88])]).move(0, 0, 0.035)), surf(0x3f2b1b, L.WOOD, 0.8), { bind: B.CHEST, crease: 35 });
     b.add(put(join(box(0.055, 1.1, 0.04, 0.012), box(0.36, 0.055, 0.04, 0.012).move(0, 0.26, 0)).move(0, 0.0, 0.06)), iron, { bind: B.CHEST });
     b.add(put(join(lathe([[0.1, 0], [0.12, 0.02], [0.08, 0.04], [0.0006, 0.045]], 18).rx(Math.PI / 2).move(0, 0.26, 0.075), handBell(0.055).move(0, 0.22, 0.12))), brass, { bind: B.CHEST });
     for (const [x, y] of lid) b.add(put(ellipsoid(0.026, 0.026, 0.02, 8, 5).move(x * 0.92, y * 0.94, 0.066)), iron, { bind: B.CHEST });
     for (let i = 0; i < 7; i++) b.add(put(box(0.006, 0.2 + hash(i, 2) * 0.4, 0.008, 0.002).rz((hash(i, 5) - 0.5) * 0.3).move((hash(i, 1) - 0.5) * 0.5, (hash(i, 3) - 0.5) * 1.2, 0.04)), felt2, { bind: B.CHEST });
     // ropes that hold it across the chest
-    for (const s of [-1, 1]) b.add(tube(curve([[s * 0.3, LYc + 0.42, Z - 0.03], [s * 0.34, cy + 0.53, 0.2], [s * 0.3, cy + 0.44, -0.2], [s * 0.12, cy + 0.2, -0.405], [-s * 0.14, cy - 0.02, -0.41], [-s * 0.43, cy - 0.16, -0.16], [-s * 0.42, cy - 0.2, 0.25], [-s * 0.3, LYc - 0.35, Z - 0.02]], 34), 0.027, 7), rope, { bind: auto(r, [B.CHEST, B.SPINE], 4) });
+    for (const s of [-1, 1]) b.add(tube(lay(curve([[s * 0.3, LYc + 0.42, Z - 0.03], [s * 0.34, cy + 0.53, 0.2], [s * 0.3, cy + 0.44, -0.2], [s * 0.12, cy + 0.2, -0.43], [-s * 0.14, cy - 0.02, -0.44], [-s * 0.43, cy - 0.16, -0.16], [-s * 0.42, cy - 0.2, 0.25], [-s * 0.3, LYc - 0.35, Z - 0.02]], 34), worn, s > 0 ? 0.021 : 0.026), 0.027, 7), rope, { bind: auto(r, [B.CHEST, B.SPINE], 4) });
   } else {
     // torn stumps of rope, an open back full of light
-    for (const s of [-1, 1]) b.add(tube(curve([[s * 0.34, cy + 0.53, 0.2], [s * 0.3, cy + 0.44, -0.2], [s * 0.14, cy + 0.22, -0.4], [s * 0.1, cy - 0.12, -0.43]], 16), t => 0.026 * (1 - t * 0.4), 6), rope, { bind: B.CHEST });
+    for (const s of [-1, 1]) b.add(tube(lay(curve([[s * 0.34, cy + 0.53, 0.2], [s * 0.3, cy + 0.44, -0.2], [s * 0.14, cy + 0.22, -0.43], [s * 0.1, cy - 0.12, -0.45]], 16), worn, 0.021), t => 0.026 * (1 - t * 0.4), 6), rope, { bind: B.CHEST });
     b.add(ellipsoid(0.27, 0.36, 0.08, 16, 10).noise(0.05, 6, 3).move(0, cy + 0.22, 0.42), GHOST, { bind: B.CHEST });
     for (let i = 0; i < 6; i++) { const a = i * 1.05; b.add(cone(0.05, 0.34, 6, 0.1).rx(Math.PI / 2 - 0.3 + hash(i) * 0.6).rz(a).move(Math.cos(a) * 0.26, cy + 0.22 + Math.sin(a) * 0.33, 0.44), surf(0x4c3b2c, L.BARK, 0.85), { bind: B.CHEST }); }
     // two arms made of roots and grave-light, each holding half of the lid
@@ -77,7 +78,7 @@ export function buildCoveiro(phase: number): Model {
       for (let k = 0; k < 5; k++) { const a = -0.9 + k * 0.45; b.add(tube(curve([J[2], [J[2][0] + s * 0.1 * Math.cos(a), J[2][1] - 0.02 + Math.sin(a) * 0.16, J[2][2] + 0.09], [J[2][0] + s * 0.02 * Math.cos(a), J[2][1] - 0.1 + Math.sin(a) * 0.24, J[2][2] + 0.14]], 7), t => 0.034 * (1 - t * 0.7), 5), GHOST, { bind: e0 + 2 }); }
       const half: V2[] = s > 0 ? [[0.02, -0.98], [0.23, -0.98], [0.42, 0.42], [0.25, 0.92], [0.1, 0.92], [0.03, 0.55], [0.12, 0.2], [-0.02, -0.25]] : [[-0.06, -0.98], [-0.23, -0.98], [-0.42, 0.42], [-0.25, 0.92], [0.02, 0.92], [-0.06, 0.5], [0.04, 0.12], [-0.08, -0.35]];
       const put = (p: import('../core/sculpt').Part) => p.move(-s * 0.18, -0.1, 0).ry(s * 0.35).rz(-s * 0.28).move(J[2][0], J[2][1], J[2][2] + 0.02);
-      face(half, s, put, e0 + 2);
+      face(half, put, e0 + 2);
       b.add(put(prism(half.map(([x, y]) => [x + s * 0.02, y * 1.02]), 0.03, 0.01).move(0, 0, 0.045)), surf(0x3f2b1b, L.WOOD, 0.8), { bind: e0 + 2, crease: 35 });
       for (let i = 0; i < 6; i++) b.add(put(cone(0.02, 0.16 + hash(i, 7) * 0.12, 4).rz(s * 1.57).move(s * 0.03, -0.7 + i * 0.27, 0)), wood, { bind: e0 + 2 });
     }
@@ -91,4 +92,3 @@ export function frontCloth(m: Model, z: number): void {
   for (const p of c.rest) { p[0] = -p[0]; p[2] = -p[2] - z; }
   m.b.flipLast(z, 2);
 }
-export const _c = [TORSO, LEFT];

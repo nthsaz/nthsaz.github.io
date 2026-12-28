@@ -20,11 +20,11 @@ import { CloudSea, WATER_Y, Water } from './water';
 
 interface Slab { c: Chunk; mesh: Mesh | null; lo: Mesh | null; cast: Mesh | null; box: Box3 | null }
 /** detail of near and of distant geometry */
-const DETAIL: Record<Quality, [number, number]> = { alta: [0.86, 0.34], media: [0.7, 0.3], baixa: [0.44, 0.24] };
+const DETAIL: Record<Quality, [number, number]> = { alta: [0.8, 0.29], media: [0.68, 0.28], baixa: [0.41, 0.21] };
 /** metres from a piece of ground at which its plain copy takes over: open ground, then the cathedral, then landmarks */
-const SWAP: Record<Quality, [number, number, number]> = { alta: [15, 24, 44], media: [10, 17, 34], baixa: [4, 8, 16] };
+const SWAP: Record<Quality, [number, number, number]> = { alta: [13, 20, 40], media: [10, 16, 32], baixa: [4, 7, 15] };
 /** how far open ground, the cathedral and landmarks are drawn, and rooms seen from outside */
-const REACH: Record<Quality, [number, number, number, number]> = { alta: [66, 96, 400, 100], media: [58, 80, 400, 60], baixa: [44, 70, 400, 38] };
+const REACH: Record<Quality, [number, number, number, number]> = { alta: [64, 92, 400, 92], media: [56, 78, 400, 58], baixa: [43, 66, 400, 36] };
 /** Lamps with a real light, the nearest ones. Every scene of a quality has this many: their number is part of each program. */
 export const LIGHTS: Record<Quality, number> = { alta: 6, media: 4, baixa: 2 };
 export const MOON = new Vector3(-0.36, 0.56, -0.75).normalize();
@@ -106,10 +106,10 @@ export class World {
     this.clouds.mesh.visible = cz < -120; this.water.mesh.visible = cz > -330; this.growth.update(cx, cz); this.shafts.update(cz); G.uFoot.value.set(fx, fy, fz, 0);
     this.live.update(st, time, dt, fx, fz, cz);
   }
-  /** Which stand-ins are drawn next: all of them for a reflection, or only those that reach the lit square around the wanderer. */
+  /** Which stand-ins are drawn next: those not lost in the mist for a reflection, or only those that reach the lit square around the wanderer. */
   casts(all: boolean): void {
     const t = this.sun.target.position, w = this.span; for (const q of this.slabs) if (q.cast && q.box) {
-      if (all) { q.cast.visible = q.mesh!.visible || (!!q.lo && q.lo.visible); continue; } const a = q.box.min, b = q.box.max, x = (a.x + b.x) / 2 - t.x, y = (a.y + b.y) / 2 - t.y, z = (a.z + b.z) / 2 - t.z, hx = (b.x - a.x) / 2, hy = (b.y - a.y) / 2, hz = (b.z - a.z) / 2;
+      const a = q.box.min, b = q.box.max; if (all) { q.cast.visible = (q.mesh!.visible || (!!q.lo && q.lo.visible)) && Math.max(a.x - t.x, t.x - b.x, a.z - t.z, t.z - b.z) < 46; continue; } const x = (a.x + b.x) / 2 - t.x, y = (a.y + b.y) / 2 - t.y, z = (a.z + b.z) / 2 - t.z, hx = (b.x - a.x) / 2, hy = (b.y - a.y) / 2, hz = (b.z - a.z) / 2;
       q.cast.visible = Math.abs(x * R.x + y * R.y + z * R.z) - hx * Math.abs(R.x) - hy * Math.abs(R.y) - hz * Math.abs(R.z) < w && Math.abs(x * V.x + y * V.y + z * V.z) - hx * Math.abs(V.x) - hy * Math.abs(V.y) - hz * Math.abs(V.z) < w;
     }
   }

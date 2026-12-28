@@ -57,6 +57,7 @@ export const LAMPS: Lamp[] = [
   ...PROPS.filter(p => p.kind === 'brazier').map((p): Lamp => ({ x: p.x, y: yOf(p.x, p.z) + 1.7, z: p.z, color: 0xff9440, power: 26, range: 13, kind: 'fire' })),
   ...BELLS.map((b): Lamp => ({ x: b.x, y: yOf(b.x, b.z) + 1.7, z: b.z + 0.5, color: 0xffb45e, power: 30, range: 13, kind: 'shrine', id: b.id })),
   ...PROPS.filter(p => p.kind === 'mausoleum').map((p): Lamp => ({ x: p.x + Math.sin(p.yaw) * 2.9, y: yOf(p.x, p.z) + 0.9, z: p.z + Math.cos(p.yaw) * 2.9, color: 0xffa850, power: 6, range: 7, kind: 'candle' })),
+  ...LEVERS.map((l): Lamp => ({ x: l.x + 0.5, y: yOf(l.x, l.z) + 0.62, z: l.z + 0.5, color: 0xffa850, power: 5, range: 8, kind: 'candle' })),
 ];
 
 // ---- floors
@@ -89,15 +90,16 @@ function tintAO(b: Builder, _y: number): void { b.occludeLast((x, _yy, z) => occ
 
 function stairs(b: Builder, f: Floor): void {
   const n = stepsOf(f), t = S.TONES[f.area], d = (f.z1 - f.z0) / n, up = f.y1 > f.y0, s = surf(t.stone, L.ROCK, f.area === 'necropole' ? 0.6 : 0.74);
-  const nose = surf(mixHex(t.trim, 0xd8d4c8, 0.35), L.ROCK, 0.7);
+  const nose = surf(mixHex(t.trim, 0xd8d4c8, 0.35), L.ROCK, 0.7), joint = surf(0x08080c, L.PLAIN, 0.95), fine = getDetail() >= 0.45;
   for (let i = 0; i < n; i++) {
     const z = f.z1 - d * (i + 0.5), y = treadY(f, i), h = 0.5;
-    // a worn, paler edge keeps every step readable from above; each tread is three slabs with slightly different wear
+    // a worn, paler edge keeps every step readable from above. The joints of its three slabs are dark inlays, not gaps: moonlight on the wall of a gap
+    // would show as a bright tick on the shaded riser
     b.add(box(f.x1 - f.x0 - 0.02, 0.05, 0.075, 0.012).move((f.x0 + f.x1) / 2, y - 0.0215, z + (up ? 1 : -1) * (d / 2 - 0.028)), nose);
-    let x = f.x0; const cuts = [f.x0, lerp(f.x0, f.x1, 0.3 + hash(i, 3, 1) * 0.08), lerp(f.x0, f.x1, 0.62 + hash(i, 3, 2) * 0.1), f.x1];
-    for (let k = 0; k < 3; k++) { const w = cuts[k + 1] - cuts[k]; x = (cuts[k] + cuts[k + 1]) / 2; b.add(box(w - 0.012, h, d + 0.03, 0.028).move(x, y - h / 2 - hash(i, k, 7) * 0.006, z), s); }
+    b.add(box(f.x1 - f.x0 - 0.012, h, d + 0.03, 0.028).move((f.x0 + f.x1) / 2, y - h / 2, z), s);
+    if (fine) for (const at of [0.3 + hash(i, 3, 1) * 0.08, 0.62 + hash(i, 3, 2) * 0.1]) b.add(box(0.011, h, d + 0.033, 0).move(lerp(f.x0, f.x1, at), y - h / 2 + 0.0015, z), joint);
   }
-  b.occludeLast((x, y, z) => occlusion(x, z) * lerp(0.55, 1, smooth(-0.17, 0, y - treadY(f, Math.min(n - 1, Math.max(0, Math.floor((f.z1 - z) / d)))))), n * 4);
+  b.occludeLast((x, y, z) => occlusion(x, z) * lerp(0.55, 1, smooth(-0.17, 0, y - treadY(f, Math.min(n - 1, Math.max(0, Math.floor((f.z1 - z) / d)))))), n * (fine ? 4 : 2));
 }
 
 /** Irregular slabs sunk in the churchyard turf: each one is the cell around its site, clipped against its neighbours so the joints run true, with worn corners. */

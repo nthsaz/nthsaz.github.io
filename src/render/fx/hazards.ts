@@ -73,4 +73,3 @@ export class HazardView {
   dispose(): void { for (const m of [...this.hands, ...this.arrows]) m.removeFromParent(); this.hand.dispose(); this.mat.dispose(); this.cols.dispose(); this.waves.dispose(); }
 }
 const M = new Matrix4(), Q = new Quaternion(), V = new Vector3(), W = new Vector3(), UP = new Vector3(0, 1, 0);
-export type { Hazard };

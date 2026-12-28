@@ -2,7 +2,7 @@ import { BufferAttribute, CustomBlending, InstancedBufferGeometry, InstancedInte
 import { Glow } from '../core/glsl';
 import { GLSL_COMMON, type Globals } from '../core/materials';
 
-/** Look of a particle. SOUL also bends towards the player. */
+/** Look of a particle. SOUL also bends towards the player, STAR is a thin streak with a short one across it. */
 export const P = { GLOW: 0, SPARK: 1, SMOKE: 2, ASH: 3, RING: 4, STAR: 5, SOUL: 6, DROP: 7 } as const;
 const STRIDE = 20;
 
@@ -39,8 +39,8 @@ void main() {
   else if ( t == 1 ) { a = max( 0.0, 1.0 - abs( vP.x ) ) * max( 0.0, 1.0 - abs( vP.y ) ); a = a * a * 2.2 * fade; c *= 1.0 + fade; }
   else if ( t == 2 ) { a = ramp( 1.0, 0.25, r + ( n.r - 0.5 ) * 0.9 + ( n.g - 0.5 ) * 0.5 ) * ramp( 0.0, 0.12, k ) * fade * fade; c *= ( 0.7 + n.b * 0.6 ) * ( uHor * 2.6 + uMoonGlow * 0.55 ); }
   else if ( t == 3 ) { a = step( r + ( n.r - 0.5 ) * 1.3, 0.62 ) * ramp( 0.0, 0.06, k ) * ramp( 1.0, 0.6, k ); }
-  else if ( t == 4 ) { float w = mix( 0.2, 0.04, k ), e = ( r - 0.92 + w ) / w; a = r < 0.92 ? exp( - sq( ( 0.92 - r ) / w ) * 3.0 ) : ramp( 1.0, 0.92, r ); a *= fade * fade; }
-  else if ( t == 5 ) { float s = max( 0.0, 1.0 - abs( vP.x ) * 9.0 ) * max( 0.0, 1.0 - abs( vP.y ) ) + max( 0.0, 1.0 - abs( vP.y ) * 9.0 ) * max( 0.0, 1.0 - abs( vP.x ) ); a = s * s * 1.2 + exp( - r * r * 16.0 ) * 1.4; a *= fade * fade; }
+  else if ( t == 4 ) { float w = mix( 0.11, 0.03, k ); a = r < 0.92 ? exp( - sq( ( 0.92 - r ) / w ) * 3.0 ) : ramp( 1.0, 0.92, r ); a *= fade * fade * ramp( 0.32 + k * 0.3, 0.62 + k * 0.2, n.r * 0.65 + n.g * 0.35 ) * 1.5; } // breaks up as it widens
+  else if ( t == 5 ) { vec2 q = abs( vP ); float s = max( 0.0, 1.0 - q.y * ( 11.0 + 26.0 * q.x ) ) * sq( 1.0 - q.x ) * 1.5 + max( 0.0, 1.0 - q.x * ( 14.0 + 40.0 * q.y ) ) * sq( max( 0.0, 1.0 - q.y * 2.3 ) ); a = ( s * ( 0.5 + s ) + exp( - r * r * 60.0 ) * 0.9 ) * fade * sqrt( fade ); }
   else { a = ramp( 1.0, 0.3, r ) * fade; }
   if ( a < 0.004 ) discard;
   float f = 1.0 - fogAmount( vWp, cameraPosition );
@@ -50,8 +50,8 @@ void main() {
     this.mesh = new Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 70; this.mesh.matrixAutoUpdate = false;
   }
   /** `solid` 0 adds light, 1 covers what is behind. */
-  emit(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, r: number, g: number, b: number, solid = 0, grav = 0, drag = 0, wait = 0): void {
-    const o = this.next * STRIDE, a = this.a; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = this.time + wait; a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = life; a[o + 8] = r; a[o + 9] = g; a[o + 10] = b; a[o + 11] = solid; a[o + 12] = s0; a[o + 13] = s1; a[o + 14] = grav; a[o + 15] = drag; a[o + 16] = kind; a[o + 17] = Math.random() * 6.283; a[o + 18] = (Math.random() - 0.5) * 2; a[o + 19] = Math.random();
+  emit(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, r: number, g: number, b: number, solid = 0, grav = 0, drag = 0, wait = 0, turn = -1): void {
+    const o = this.next * STRIDE, a = this.a; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = this.time + wait; a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = life; a[o + 8] = r; a[o + 9] = g; a[o + 10] = b; a[o + 11] = solid; a[o + 12] = s0; a[o + 13] = s1; a[o + 14] = grav; a[o + 15] = drag; a[o + 16] = kind; a[o + 17] = turn < 0 ? Math.random() * 6.283 : turn; a[o + 18] = kind === P.STAR ? 0 : (Math.random() - 0.5) * 2; a[o + 19] = Math.random();
     this.next = (this.next + 1) % this.max; this.n++;
   }
   update(dt: number): void {

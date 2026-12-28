@@ -12,14 +12,22 @@ export const newModel = (rig: Rig, height: number): Model => ({ rig, b: new Buil
 export function pair(m: Model, p: Part, s: Surf, bind: (left: boolean) => Parameters<Builder['add']>[2]): void {
   m.b.add(p.clone(), s, bind(false)); m.b.add(p.mirrorX(), s, bind(true));
 }
-/** Adds one side only. */
-export const oneSide = (m: Model, p: Part, s: Surf, bone: number, left: boolean): void => { if (left) p.mirrorX(); m.b.add(p, s, { bind: left ? LEFT(bone) : bone }); };
+/** Lays a cord on the body: every point within `reach` of it settles on the middle of the vertices nearest to it, `off` outside. Points must start outside. */
+export function lay(pts: V3[], on: Part[], off: number, reach = 0.24): V3[] {
+  return pts.map(p => {
+    let near = 1e9; for (const o of on) for (let k = 0; k < o.p.length; k += 3) near = Math.min(near, (o.p[k] - p[0]) ** 2 + (o.p[k + 1] - p[1]) ** 2 + (o.p[k + 2] - p[2]) ** 2);
+    const d = Math.sqrt(near), pull = smooth(reach, reach * 0.7, d); if (pull <= 0) return p;
+    let x = 0, y = 0, z = 0, w = 0; for (const o of on) for (let k = 0; k < o.p.length; k += 3) { const q = Math.sqrt((o.p[k] - p[0]) ** 2 + (o.p[k + 1] - p[1]) ** 2 + (o.p[k + 2] - p[2]) ** 2) - d; if (q > 0.09) continue; const g = Math.exp(-q * 45); x += o.p[k] * g; y += o.p[k + 1] * g; z += o.p[k + 2] * g; w += g; }
+    x /= w; y /= w; z /= w; const l = Math.hypot(p[0] - x, p[1] - y, p[2] - z) || 1, m = (a: number, b: number): number => lerp(b, a + ((b - a) / l) * off, pull);
+    return [m(x, p[0]), m(y, p[1]), m(z, p[2])];
+  });
+}
 
 // ---- legs
 
 export interface LegStyle { cloth: Surf; boot: Surf; sole: Surf; bootTop: number; wrap?: Surf; k?: number }
 export function legs(m: Model, st: LegStyle): void {
-  const { rig, b } = m, d = rig.d, u = d.u, k = st.k ?? 1, x = d.hipX, hip = d.ankle + d.shin + d.thigh, knee = d.ankle + d.shin;
+  const { rig } = m, d = rig.d, u = d.u, k = st.k ?? 1, x = d.hipX, hip = d.ankle + d.shin + d.thigh, knee = d.ankle + d.shin;
   const sec = (y: number, r: number, z = 0, rz = r) => ({ y, x, z: z * u, rx: r * u * k, rz: rz * u * k });
   const leg = loft([sec(d.ankle * 0.9, 0.046), sec(d.ankle + d.shin * 0.3, 0.052, 0.006), sec(d.ankle + d.shin * 0.68, 0.066, 0.014, 0.07), sec(knee - 0.02 * u, 0.058, -0.002, 0.064), sec(knee + 0.04 * u, 0.064, -0.006, 0.07), sec(knee + d.thigh * 0.5, 0.077, 0, 0.086), { ...sec(hip - 0.04 * u, 0.074, 0.004, 0.098), x: x - 0.02 * u }, { ...sec(hip + 0.04 * u, 0.055, 0.006, 0.085), x: x - 0.034 * u }], 12, 2, true);
   leg.map(p => { const f = fbm3(p[0] * 16 / u, p[1] * 11 / u, p[2] * 16 / u, 2) * 0.012 * u; p[0] += f; p[2] += f * 0.7; });

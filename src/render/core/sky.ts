@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, Vector4 } from 'three';
 import { Glow } from './glsl';
 import { GLSL_COMMON, type Globals } from './materials';
 

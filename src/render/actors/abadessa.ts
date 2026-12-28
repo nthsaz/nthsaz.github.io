@@ -10,7 +10,7 @@ import { B, auto, clothBind, clothRest, human, makeRig, onBone } from './rig';
 export const ABADESSA_DIMS = { ...human(), u: 1.55, thigh: 0.86, shin: 0.82, ankle: 0.14, hipX: 0.13, pelvis: 0.05, spine: 0.22, chest: 0.3, neck: 0.42, head: 0.17, shX: 0.27, shY: 0.29, upper: 0.52, fore: 0.5, hand: 0.13 };
 
 export function buildAbadessa(phase: number): Model {
-  const m = newModel(makeRig(ABADESSA_DIMS), 3.1), r = m.rig, d = r.d, b = m.b, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1], ny = r.joint[B.NECK][1], hd = r.joint[B.HEAD][1], U = d.u, burnt = phase > 1;
+  const m = newModel(makeRig(ABADESSA_DIMS), 3.1), r = m.rig, d = r.d, b = m.b, py = r.joint[B.PELVIS][1], cy = r.joint[B.CHEST][1], ny = r.joint[B.NECK][1], hd = r.joint[B.HEAD][1], burnt = phase > 1;
   const gown = surf(0x2a2836, L.CLOTH, 0.88), gownIn = surf(burnt ? 0x5a1c0c : 0x121019, L.CLOTH, 1), white = surf(0xb9b2a4, L.CLOTH, 0.9), whiteIn = surf(0x6f6a62, L.CLOTH, 1), gold = surf(0xc09046, L.METAL, 0.3, 1), porc = surf(0xe6ded0, L.PLAIN, 0.22), skin = surf(0xb9ab9b, L.LEATHER, 0.6), ember = surf(0xff6a22, L.PLAIN, 0.6, 0, 0.8), stole = surf(0x7d6130, L.CLOTH, 0.7);
   if (burnt) b.shade = (x, y, z, _a, _b, _c, rgb) => { const g = smooth(1.15, 0.1, y + fbm3(x * 3, y * 3, z * 3, 2) * 0.7); if (rgb[2] > rgb[0]) { for (let k = 0; k < 3; k++) rgb[k] = lerp(rgb[k], [0.75, 0.2, 0.06][k], g * g); rgb[3] = 0.55 * Math.pow(smooth(0.62, -0.05, y + fbm3(x * 6, y * 4, z * 6, 2) * 0.45), 2); } };
   // slim body under the cloth

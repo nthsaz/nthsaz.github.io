@@ -33,21 +33,21 @@ const SWING = [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.48, -0.48];
 /** Third-person follow. Turns the orbit the player asked for into a smooth, unobstructed and well framed view. */
 export class FollowCamera {
   readonly cam = new PerspectiveCamera(50, 1.6, 0.12, 1100); calm = false;
-  readonly focus = new Vector3(); private free = 1; private lock = 0; private yaw = 0; private pitch = 0.24; private dist = 5; private look = 0; private extra = 0; private base = 50; private jolt = 0; private kick = 0; private fresh = true; private time = 0; private side = 0; private dead = 0; private aimY = 0; private swing = 0;
+  readonly focus = new Vector3(); private free = 1; private lock = 0; private yaw = 0; private pitch = 0.24; private dist = 5; private look = 0; private extra = 0; private base = 50; private jolt = 0; private kick = 0; private fresh = true; private time = 0; private side = 0; private dead = 0; private aimY = 0; private swing = 0; private narrow = 0;
   shake(k: number): void { if (!this.calm) this.jolt = Math.min(1, Math.max(this.jolt, k * 0.9) + k * 0.12); }
   punch(k: number): void { if (!this.calm) this.kick = Math.max(this.kick, k); }
   cut(): void { this.fresh = true; }
-  resize(aspect: number): void { this.base = clamp((2 * Math.atan(Math.tan(21.5 * DEG) / aspect)) / DEG, 50, 74); this.cam.aspect = aspect; this.cam.fov = this.base; this.cam.updateProjectionMatrix(); }
+  resize(aspect: number): void { this.base = clamp((2 * Math.atan(Math.tan(21.5 * DEG) / aspect)) / DEG, 50, 74); this.cam.aspect = aspect; this.narrow = sat((1.05 - aspect) / 0.4); this.cam.fov = this.base; this.cam.updateProjectionMatrix(); }
 
   update(st: GameState, rig: CameraRig, me: ActorView, foe: ActorView | null, dt: number): void {
     const p = me.pos, snap = this.fresh; this.fresh = false; this.time += dt; const c = this.cam, over = st.mode === 'dead' || st.player.action.kind === 'dead';
-    // what to follow
+    // what to follow (a locked foe would stand behind the wanderer's back: the camera climbs and looks over, most of all on a tall screen)
     O.set(p.x, p.y + 1.52, p.z);
     if (snap || O.distanceToSquared(this.focus) > 36) { this.focus.copy(O); this.yaw = rig.yaw; this.pitch = rig.pitch; this.dist = rig.distance; this.free = 1; this.lock = 0; this.look = -rig.pitch; this.dead = 0; } else { this.focus.x = damp(this.focus.x, O.x, 13, dt); this.focus.z = damp(this.focus.z, O.z, 13, dt); this.focus.y = damp(this.focus.y, O.y, 8, dt); }
     this.lock = damp(this.lock, foe ? 1 : 0, foe ? 5 : 3.5, dt); this.dead = damp(this.dead, over ? 1 : 0, 1.1, dt);
     this.yaw = dampAngle(this.yaw, rig.yaw, 26, dt); this.pitch = damp(this.pitch, rig.pitch, 20, dt);
     const tall = foe ? Math.max(0, foe.height - 2.1) : 0; this.extra = damp(this.extra, clamp(tall * 0.75, 0, 2.6), 2.2, dt); this.dist = damp(this.dist, rig.distance, 10, dt);
-    const D = this.dist + this.extra * this.lock + this.dead * 1.6, pitch = clamp(this.pitch - this.lock * clamp(tall * 0.03, 0, 0.1) + this.dead * 0.22, -0.5, 1.25), rest = this.yaw + this.dead * Math.sin(this.time * 0.16) * 0.2;
+    const D = this.dist + this.extra * this.lock + this.dead * 1.6, pitch = clamp(this.pitch - this.lock * clamp(tall * 0.03, 0, 0.1) + this.lock * lerp(0.1 * sat(1 - tall / 0.9), 0.19, this.narrow) + this.dead * 0.22, -0.5, 1.25), rest = this.yaw + this.dead * Math.sin(this.time * 0.16) * 0.2;
     this.side = damp(this.side, foe ? 0.62 + Math.min(0.3, tall * 0.2) : 0, 3, dt);
     const cp = Math.cos(pitch), sp = Math.sin(pitch), P = this.focus;
     // a small turn that frees the view beats rushing at the wanderer's back
