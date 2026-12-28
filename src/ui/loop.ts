@@ -23,3 +23,18 @@ export class FixedLoop {
   get alpha() { return Math.min(1, this.acc / TICK); }
   reset() { this.acc = 0; this.frozen = 0; }
 }
+
+/**
+ * Screens of 120 Hz and more ask for an image twice for every step of the rules. On a phone that mostly buys heat and an
+ * empty battery, so an image stays for 1/60 s there. Slower screens, 90 Hz included, get one on every beat: halving those would show.
+ */
+export class Beat {
+  private last = 0; private drawn = 0; private every = 1000 / 60;
+  /** Told of every beat of the screen, in ms. True when it is time for an image. */
+  due(now: number, calm: boolean): boolean {
+    this.every += (Math.min(50, Math.max(0, now - this.last)) - this.every) * .1; this.last = now;
+    if (calm && this.every < 9.5 && now - this.drawn < 1000 / 60 - this.every / 2) return false;
+    this.drawn = now;
+    return true;
+  }
+}

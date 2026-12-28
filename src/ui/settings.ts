@@ -7,12 +7,15 @@ import type { Store } from './storage';
 export type Bus = 'geral' | 'musica' | 'efeitos' | 'ambiente';
 export type PadGlyphs = 'auto' | 'letras' | 'posicao';
 export type Output = 'cheio' | 'pequeno';
+export type Rate = '60' | 'tela';
 export interface Settings {
   quality: Quality;
   /** The game lowers the resolution, and then the quality, when the device cannot keep up. */
   autoQuality: boolean;
   /** When the automatic choice last changed the quality (ms since 1970, 0 for never), and how often it went back up. */
   judged: number; raised: number;
+  /** Images per second: no more than 60, or as many as the screen shows. */
+  rate: Rate;
   volume: Record<Bus, number>;
   /** What plays the sound: headphones and speakers, or the small loudspeaker of a phone. */
   output: Output;
@@ -39,7 +42,7 @@ export function secondChance(s: Settings, now: number, first: Quality): Partial<
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const defaults = (): Settings => ({
-  quality: guess(), autoQuality: true, judged: 0, raised: 0,
+  quality: guess(), autoQuality: true, judged: 0, raised: 0, rate: handheld() ? '60' : 'tela',
   volume: { geral: .8, musica: .7, efeitos: .9, ambiente: .7 }, output: handheld() ? 'pequeno' : 'cheio',
   mouseSens: 1, padSens: 1, touchSens: 1, invertY: false, deadLeft: .14, deadRight: .12,
   autoCamera: true, camDistance: 5, vibration: true, reducedMotion: calm(), textScale: 1, touchScale: 1, hints: true, padGlyphs: 'auto',
@@ -60,7 +63,7 @@ export function readSettings(raw: unknown): Settings {
   const volume = { ...d.volume };
   for (const b of Object.keys(volume) as Bus[]) volume[b] = num(s.volume?.[b], RANGES.volume, volume[b]);
   return {
-    quality: one(s.quality, LEVELS, d.quality), autoQuality: bool(s.autoQuality, true), judged: num(s.judged, [0, 1e14, 1], 0), raised: num(s.raised, [0, 20, 1], 0), volume, output: one(s.output, ['cheio', 'pequeno'], d.output),
+    quality: one(s.quality, LEVELS, d.quality), autoQuality: bool(s.autoQuality, true), judged: num(s.judged, [0, 1e14, 1], 0), raised: num(s.raised, [0, 20, 1], 0), rate: one(s.rate, ['60', 'tela'], d.rate), volume, output: one(s.output, ['cheio', 'pequeno'], d.output),
     mouseSens: num(s.mouseSens, RANGES.mouseSens, 1), padSens: num(s.padSens, RANGES.padSens, 1), touchSens: num(s.touchSens, RANGES.touchSens, 1),
     invertY: bool(s.invertY, false), deadLeft: num(s.deadLeft, RANGES.deadLeft, d.deadLeft), deadRight: num(s.deadRight, RANGES.deadRight, d.deadRight),
     autoCamera: bool(s.autoCamera, true), camDistance: num(s.camDistance, RANGES.camDistance, d.camDistance),

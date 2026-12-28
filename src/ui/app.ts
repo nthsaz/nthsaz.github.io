@@ -11,7 +11,7 @@ import { SHIFT } from './input/bindings';
 import { type Device, Input } from './input/input';
 import { TouchControls } from './input/touch';
 import { Journey } from './journey';
-import { FixedLoop } from './loop';
+import { Beat, FixedLoop } from './loop';
 import { bellScreen } from './menu/bell';
 import { controlsScreen } from './menu/controls';
 import { creditsScreen } from './menu/credits';
@@ -53,7 +53,7 @@ export class App implements Ctx {
   private store = openStore(); private journey = new Journey(this.store); private fuse = new Fuse(this.store); private root = document.documentElement;
   private surface = document.getElementById('surface')!; private canvas!: HTMLCanvasElement;
   private hud: Hud; private touch: TouchControls; private hints: Hints; private audio = new GameAudio();
-  private camera = new CameraController(); private loop = new FixedLoop(); private pace = new Pace(); /** seconds the last frame took to compute */ private spent = 0;
+  private camera = new CameraController(); private loop = new FixedLoop(); private beat = new Beat(); private pace = new Pace(); /** seconds the last frame took to compute */ private spent = 0;
   private scene: 'title' | 'play' = 'title';
   /** The bell, the fall and the ending: menus under which the world keeps moving. */
   private overlay: Screen | null = null;
@@ -382,6 +382,7 @@ export class App implements Ctx {
   private get running() { return this.scene === 'play' && this.lit && !this.stopped && !this.fatalEl && !document.hidden && (!this.menus.open || this.overlay !== null); }
   private frame = (now: number) => {
     requestAnimationFrame(this.frame);
+    if (!this.beat.due(now, this.settings.value.rate === '60')) return;
     const real = (now - this.last) / 1000, dt = Math.min(.25, Math.max(0, real)), from = performance.now();
     this.last = now; this.clock += dt;
     if (document.hidden) return;

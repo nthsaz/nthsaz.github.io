@@ -5,7 +5,7 @@ import { createGame } from '../src/sim';
 import { count } from '../src/ui/dom';
 import { pointsToEcho } from '../src/ui/hud';
 import { Journey } from '../src/ui/journey';
-import { FixedLoop } from '../src/ui/loop';
+import { Beat, FixedLoop } from '../src/ui/loop';
 import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
 import { firstQuality, readSettings, secondChance } from '../src/ui/settings';
 import { Fuse, lighter } from '../src/ui/fuse';
@@ -34,6 +34,22 @@ describe('laço de 60 Hz', () => {
     let frames = 0; while (l.advance(TICK) === 0) frames++;
     expect(frames).toBeGreaterThanOrEqual(4); expect(frames).toBeLessThanOrEqual(5); expect(l.freezing).toBe(false);
   });
+});
+
+describe('imagens por segundo', () => {
+  /** Times (ms) at which a screen of `hz` gets a new image over `s` seconds, after one second to notice what screen it is. */
+  const drawn = (hz: number, calm = true, s = 3, beat = new Beat(), from = 0) => {
+    const at: number[] = []; for (let i = 0; i <= hz * (s + 1); i++) { const t = from + 5000 + i * 1000 / hz; if (beat.due(t, calm) && i > hz) at.push(t); }
+    return { rate: at.length / s, gaps: at.slice(1).map((t, i) => t - at[i]!) };
+  };
+  test('a tela de 120 Hz do celular mostra 60, sempre no mesmo passo', () => {
+    const { rate, gaps } = drawn(120); expect(rate).toBeCloseTo(60, 0); for (const g of gaps) expect(g).toBeCloseTo(1000 / 60, 3);
+  });
+  test('telas de 60 e de 90 Hz não perdem nenhuma', () => { expect(drawn(60).rate).toBeCloseTo(60, 0); expect(drawn(90).rate).toBeCloseTo(90, 0); });
+  test('144 e 240 Hz ficam perto de 60', () => { expect(drawn(144).rate).toBeCloseTo(72, 0); expect(drawn(240).rate).toBeCloseTo(60, 0); });
+  test('quem pede o máximo da tela recebe tudo', () => { expect(drawn(120, false).rate).toBeCloseTo(120, 0); });
+  test('a tela que baixa para 60 Hz no meio do jogo continua com 60', () => { const b = new Beat(); drawn(120, true, 2, b); expect(drawn(60, true, 2, b, 5000).rate).toBeCloseTo(60, 0); });
+  test('um aparelho lento desenha sempre que pode', () => { expect(drawn(38).rate).toBeCloseTo(38, 0); });
 });
 
 describe('caminho até o eco', () => {

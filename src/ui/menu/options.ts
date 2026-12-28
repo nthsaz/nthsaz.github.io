@@ -24,6 +24,7 @@ export function optionsScreen(ctx: Ctx, extra: { fullscreen: { get(): boolean; s
     part('Imagem',
       add(choice('Qualidade', [['auto', 'Automática'], ['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']] as const, () => v.autoQuality ? 'auto' : v.quality,
         q => { if (q !== 'auto') s.set({ autoQuality: false, quality: q }); else if (!v.autoQuality) s.set({ autoQuality: true, quality: defaults().quality, judged: 0, raised: 0 }); }, 'Automática deixa a imagem mais leve se o jogo engasgar')),
+      add(choice('Imagens por segundo', [['60', 'Até 60'], ['tela', 'Máximo da tela']] as const, () => v.rate, r => s.set({ rate: r }), 'Mais imagens gastam mais bateria e esquentam o celular')),
       full && add(full),
       range('Tamanho do texto', 'textScale', pct), range('Distância da câmera', 'camDistance', n => `${dec(n)} m`),
       flag('Menos movimento', 'reducedMotion', 'Reduz tremor de câmera e animações')),
