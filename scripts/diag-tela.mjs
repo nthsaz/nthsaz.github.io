@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const [dist, out] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 const wait = ms => new Promise(d => setTimeout(d, ms)), t0 = Date.now(), said = []; let current = '', finished = false;
 const say = (k, v) => { const l = `${((Date.now() - t0) / 1000).toFixed(1)}s [${current}] ${k} ${typeof v === 'string' ? v : JSON.stringify(v)}`; said.push(l); console.log(l.slice(0, 900)); };
-const VARIANTS = ['simples', 'simples&gl', 'jogo', 'jogo&leve', 'simples&fim'];
+const VARIANTS = ['jogo', 'jogo&q'];
 
 function reporter() {
   const q = new URLSearchParams(location.search), tell = (k, v) => fetch('/tell', { method: 'POST', body: JSON.stringify([k, v]) }).catch(() => {}), T0 = performance.now(), sleep = ms => new Promise(d => setTimeout(d, ms));
