@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const [dist, out, only] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 const wait = ms => new Promise(d => setTimeout(d, ms)), t0 = Date.now(), said = []; let current = '', finished = false;
 const say = (k, v) => { const l = `${((Date.now() - t0) / 1000).toFixed(1)}s [${current}] ${k} ${typeof v === 'string' ? v : JSON.stringify(v)}`; said.push(l); console.log(l.slice(0, 700)); };
-const VARIANTS = only ? only.split(',') : ['controle', 'q=alta', 'q=baixa', 'q=media', 'q=alta&msaa=0', 'q=alta&paralelo=0', 'q=alta&invalidar=0', 'q=alta&fila=0', 'q=alta&tela=metade'];
+const VARIANTS = only ? only.split(',') : ['controle', 'q=alta', 'q=baixa'];
 
 function reporter() {
   const q = new URLSearchParams(location.search), tell = (k, v) => fetch('/tell', { method: 'POST', body: JSON.stringify([k, v]) }).catch(() => {}), T0 = performance.now(), P = WebGL2RenderingContext.prototype;
@@ -34,9 +34,11 @@ function reporter() {
   /** What is on the canvas right after it was drawn. */
   const photo = (gl, name) => new Promise(ok => requestAnimationFrame(() => {
     const t = performance.now(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; const im = x.createImageData(w, h); let sum = 0;
-    for (let y = 0; y < h; y++) for (let i = 0; i < w * 4; i += 4) { const a = (h - 1 - y) * w * 4 + i, b = y * w * 4 + i; im.data[b] = px[a]; im.data[b + 1] = px[a + 1]; im.data[b + 2] = px[a + 2]; im.data[b + 3] = 255; sum += px[a] + px[a + 1] + px[a + 2]; }
-    x.putImageData(im, 0, 0); ok(tell('PHOTO', [name, c.toDataURL('image/jpeg', .8), { size: [w, h], light: +(sum / (w * h * 3)).toFixed(1), took: Math.round(performance.now() - t), error: gl.getError(), lost: gl.isContextLost() }]));
+    // this Mac shows no canvas and encodes no picture, so the points themselves travel, one in four
+    const W = w >> 1, H = h >> 1, o = new Uint8Array(W * H * 3); let sum = 0, n = 0, text = '';
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = ((h - 1 - y * 2) * w + x * 2) * 4; for (let k = 0; k < 3; k++) sum += o[n++] = px[a + k]; }
+    for (let i = 0; i < n; i += 24000) text += btoa(String.fromCharCode(...o.subarray(i, i + 24000)));
+    ok(tell('PHOTO', [`${name}-${W}x${H}`, ',' + text, { size: [w, h], light: +(sum / n).toFixed(1), took: Math.round(performance.now() - t), error: gl.getError(), lost: gl.isContextLost() }]));
   }));
   const report = async (gl, name) => { await tell(name + ' frames', await pace(gl, 6)); await tell('SHOT', name); await photo(gl, name); };
   if (q.has('controle')) return addEventListener('DOMContentLoaded', async () => {
@@ -62,7 +64,7 @@ const html = readFileSync(join(dist, 'index.html'), 'utf8').replace('<head>', `<
 const sh = (...a) => { const r = spawnSync(a[0], a.slice(1), { encoding: 'utf8', maxBuffer: 5e7, timeout: 60000 }); return (r.stdout ?? '') + (r.stderr ?? ''); };
 const file = n => `${out}/${current.replace(/[^a-z0-9]+/g, '-')}-${n}`;
 createServer((q, s) => {
-  if (q.method === 'POST') { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { try { const [k, v] = JSON.parse(b); if (k === 'SHOT') sh('screencapture', '-x', file(v + '-tela.png')); else if (k === 'PHOTO') { writeFileSync(file(v[0] + '.jpg'), Buffer.from(v[1].split(',')[1] ?? '', 'base64')); say('photo ' + v[0], v[2]); } else say(k, v); if (k === 'done') finished = true; } catch { /* not ours */ } s.writeHead(204); s.end(); }); return; }
+  if (q.method === 'POST') { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { try { const [k, v] = JSON.parse(b); if (k === 'SHOT') sh('screencapture', '-x', file(v + '-tela.png')); else if (k === 'PHOTO') { writeFileSync(file(v[0] + '.rgb'), Buffer.from(v[1].split(',')[1] ?? '', 'base64')); say('photo ' + v[0], v[2]); } else say(k, v); if (k === 'done') finished = true; } catch { /* not ours */ } s.writeHead(204); s.end(); }); return; }
   const u = new URL(q.url, 'http://localhost'); if (u.pathname !== '/') { s.writeHead(404); return s.end(); }
   s.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); s.end(u.searchParams.has('controle') ? plain : html);
 }).listen(8123);
