@@ -39,7 +39,8 @@ export class Previews {
     c.updateProjectionMatrix();
   }
   draw(canvas: HTMLCanvasElement, it: Item, time: number): void {
-    const w = canvas.width, h = canvas.height, c2 = canvas.getContext('2d'); if (!c2 || !w || !h) return; const { gl, G } = this;
+    // painted point by point, so it stays with the processor: some machines show nothing of a 2D canvas kept by the graphics card
+    const w = canvas.width, h = canvas.height, c2 = canvas.getContext('2d', { willReadFrequently: true }); if (!c2 || !w || !h) return; const { gl, G } = this;
     if (!this.rt || this.rt.width !== w || this.rt.height !== h) {
       this.rt?.dispose(); this.out?.dispose(); this.out = this.post ? screenLike(w, h, false) : null; this.rt = this.post ? new WebGLRenderTarget(w, h, { type: HalfFloatType, format: RGBAFormat, samples: this.q === 'alta' ? 4 : 2, minFilter: LinearFilter, magFilter: LinearFilter }) : screenLike(w, h, true);
       this.px = new Uint8Array(w * h * 4); this.img = new ImageData(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();

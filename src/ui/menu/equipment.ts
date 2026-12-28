@@ -55,7 +55,7 @@ export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Require
     const kind = kindOf(s), visual = id !== null && kind !== 'charm' && !!ctx.renderer;
     big.replaceChildren(id ? icon(id as IconName) : '');
     canvas.hidden = !visual; big.hidden = visual;
-    if (visual) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    if (visual) canvas.getContext('2d', { willReadFrequently: true })?.clearRect(0, 0, canvas.width, canvas.height);
     detail.replaceChildren(h('div', 'preview-box', null, canvas, big), h('div', 'detail-text', null,
       h('h3', '', null, id ? label(s, id) : 'Nada aqui'), h('p', 'desc', null, d ? d.desc : s[0] === 'w' ? 'Sem arma, resta o que você já tinha: as mãos.' : 'Este espaço está vazio.'),
       now.length > 0 && (id || was) && h('table', 'stats', null, h('caption', 'sr', null, same ? 'Atributos' : 'Comparação com o que está equipado'), h('tbody', '', null, ...now.map((n, i) => {
