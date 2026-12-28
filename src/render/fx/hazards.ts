@@ -51,12 +51,12 @@ export class HazardView {
       const c = h.hostile ? HOT : KIND, y = surfaceY(h.y), warm = h.delay > 0 && h.t < 0, t = h.t - lag, prog = h.delay > 0 ? sat(1 + t / h.delay) : 1, R = h.radius;
       if (h.kind === 'shockwave') {
         if (warm) this.top.put(D.WARN, h.x, y, h.z, R, ...c, prog); else { const q = sat(t / h.life); this.top.put(D.FRONT, h.x, y, h.z, R * 1.08, ...c, q / 1.08, 1 - q * 0.45); this.waves.put(RAY.WAVE, h.x, y - 0.03, h.z, Math.max(0.2, R * q), 1, 1, 1, (1 - smooth(0.75, 1, q)) * 1.1, 0.75 * (1 - q * 0.35));
-          if (puff) for (let i = 0; i < 4; i++) { const a = Math.random() * TAU, r = R * q; this.px.emit(P.SMOKE, h.x + Math.cos(a) * r, y + 0.15, h.z + Math.sin(a) * r, Math.cos(a) * 2.4, 0.9, Math.sin(a) * 2.4, 0.7, 0.25, 0.95, 0.16, 0.13, 0.11, 0.4, -0.6, 2); } }
+          if (puff) for (let i = 0; i < 4; i++) { const a = Math.random() * TAU, r = R * q; this.px.emit(P.DUST, h.x + Math.cos(a) * r, y + 0.15, h.z + Math.sin(a) * r, Math.cos(a) * 2.4, 0.9, Math.sin(a) * 2.4, 0.7, 0.25, 0.95, 0.16, 0.13, 0.11, 0.4, -0.6, 2); } }
       } else if (h.kind === 'pillar') {
         if (warm) { this.top.put(D.WARN, h.x, y, h.z, R, ...c, prog); if (puff && Math.random() < 0.28 + prog * 0.4) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R; this.px.emit(P.SPARK, h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0, 1.2 + prog * 3, 0, 0.6, 0.025, 0.01, 1, 0.45, 0.12, 0, 0, 1); } }
         else { const q = sat(t / h.life), rise = easeOut(q / 0.22, 3), out = 1 - smooth(0.55, 1, q); this.cols.put(RAY.PILLAR, h.x, y - 0.05, h.z, R * 0.95, 1, 1, 1, 1.25 * out * smooth(0, 0.08, q), 6.8 * rise + 0.2, lerp(1.12, 0.86, q), (h.id % 17) * 0.13); this.dc.put(D.CRACK, h.x, y, h.z, R * 1.25, ...c, q * 0.6, 1.2); }
       } else if (h.kind === 'gravehand') {
-        if (warm) { this.top.put(D.WARN, h.x, y, h.z, R, ...c, prog); if (puff && Math.random() < 0.5) { const a = Math.random() * TAU, r = Math.random() * R * 0.6; this.px.emit(P.SMOKE, h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0, 0.8, 0, 0.6, 0.12, 0.4, 0.1, 0.08, 0.06, 0.6, 0, 1); } }
+        if (warm) { this.top.put(D.WARN, h.x, y, h.z, R, ...c, prog); if (puff && Math.random() < 0.5) { const a = Math.random() * TAU, r = Math.random() * R * 0.6; this.px.emit(P.DUST, h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0, 0.8, 0, 0.6, 0.12, 0.4, 0.1, 0.08, 0.06, 0.6, 0, 1); } }
         else if (nh < MAXC) { const q = sat(t / h.life), up = easeOut(q / 0.2, 4) * (1 - smooth(0.62, 1, q)), k = R * 1.08; Q.setFromAxisAngle(UP, h.yaw + (h.id % 7) * 0.9); const grab = 1 - smooth(0.16, 0.34, q) * 0.16; M.compose(V.set(h.x, y - (1 - up) * 2.6 * k * 0.62, h.z), Q, W.set(k * grab, k * (0.94 + up * 0.1), k * grab)); this.hands[nh++].matrix.copy(M); this.dc.put(D.CRACK, h.x, y, h.z, R * 1.15, ...c, q * 0.7, 1); }
       } else {
         const x = h.x - h.vx * lag * (warm ? 0 : 1), z = h.z - h.vz * lag * (warm ? 0 : 1);

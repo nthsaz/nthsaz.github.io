@@ -2,8 +2,8 @@ import { BufferAttribute, CustomBlending, InstancedBufferGeometry, InstancedInte
 import { Glow } from '../core/glsl';
 import { GLSL_COMMON, type Globals } from '../core/materials';
 
-/** Look of a particle. SOUL also bends towards the player, STAR is a thin streak with a short one across it. */
-export const P = { GLOW: 0, SPARK: 1, SMOKE: 2, ASH: 3, RING: 4, STAR: 5, SOUL: 6, DROP: 7 } as const;
+/** Look of a particle. SOUL also bends towards the player, STAR is a thin streak with a short one across it. DUST is smoke born on the floor: it rests there and thins out towards it. */
+export const P = { GLOW: 0, SPARK: 1, SMOKE: 2, DUST: 2.25, ASH: 3, RING: 4, STAR: 5, SOUL: 6, DROP: 7 } as const;
 const STRIDE = 20;
 
 /** Fire-and-forget billboards. Motion is solved in the vertex shader from the birth state, so a live particle costs nothing on the CPU. */
@@ -25,10 +25,11 @@ void main() {
   if ( a4.x > 1.5 && a4.x < 3.5 ) { p.xz += uWind.xy * age * 0.35; p += vec3( sin( age * 2.1 + a4.w * 40.0 ), 0.0, cos( age * 1.7 + a4.w * 31.0 ) ) * 0.1 * min( age, 1.0 ); }
   if ( a4.x > 5.5 && a4.x < 6.5 ) { float h = clamp( ( k - 0.12 ) / 0.88, 0.0, 1.0 ); h = h * h * ( 3.0 - 2.0 * h ); h = h * h * ( 3.0 - 2.0 * h ); vec3 to = mix( p, uHome, h ); v = ( uHome - p ) * 2.0 * h + v * ( 1.0 - h ); p = to + vec3( sin( k * 9.0 + a4.w * 50.0 ), sin( k * 7.0 + a4.w * 80.0 ), cos( k * 8.0 + a4.w * 60.0 ) ) * 0.28 * ( 1.0 - h ); }
   float grow = a4.x > 3.5 && a4.x < 5.5 ? 1.0 - ( 1.0 - k ) * ( 1.0 - k ) * ( 1.0 - k ) : sqrt( max( k, 0.0 ) ); float size = mix( a3.x, a3.y, grow );
+  bool low = a4.x > 2.1 && a4.x < 2.4; if ( low ) p.y = max( p.y, a0.y + size * 0.5 );
   vec4 mv = viewMatrix * vec4( p, 1.0 ); vec2 q = position.xy; vP = q; float ro = a4.y + a4.z * age;
   if ( a4.x > 0.5 && a4.x < 1.5 || a4.x > 6.5 ) { vec2 d = ( viewMatrix * vec4( v, 0.0 ) ).xy; float l = length( d ); d = l > 0.001 ? d / l : vec2( 0.0, 1.0 ); float st = size * ( 1.0 + min( l * 0.55, a4.x > 6.5 ? 1.5 : 9.0 ) ); mv.xy += d * q.y * st + vec2( d.y, - d.x ) * q.x * size; }
   else mv.xy += vec2( q.x * cos( ro ) - q.y * sin( ro ), q.x * sin( ro ) + q.y * cos( ro ) ) * size;
-  vC = a2; vI = vec4( a4.x, k, a4.w, 0.0 ); vWp = p; gl_Position = projectionMatrix * mv;
+  vC = a2; vI = vec4( a4.x, k, a4.w, low ? ( p.y - a0.y ) / size + ( q.x * sin( ro ) + q.y * cos( ro ) ) * viewMatrix[1][1] : 9.0 ); vWp = p; gl_Position = projectionMatrix * mv;
 }`,
       fragmentShader: /* glsl */`${GLSL_COMMON}
 varying vec2 vP; varying vec4 vC; varying vec4 vI; varying vec3 vWp;
@@ -37,7 +38,7 @@ void main() {
   float fade = share( 1.0 - k ); vec4 n = noiseTex( t == 3 ? vP * 0.12 + vI.z * 9.0 : vP * 0.22 + vI.z * 7.0 );
   if ( t == 0 || t == 6 ) { a = sq( max( 0.0, 1.0 - r ) ) + ramp( 0.34, 0.12, r ) * 0.8; a *= ramp( 0.0, 0.08, k ) * ramp( 1.0, 0.55, k ); }
   else if ( t == 1 ) { a = max( 0.0, 1.0 - abs( vP.x ) ) * max( 0.0, 1.0 - abs( vP.y ) ); a = a * a * 2.2 * fade; c *= 1.0 + fade; }
-  else if ( t == 2 ) { a = ramp( 1.0, 0.25, r + ( n.r - 0.5 ) * 0.9 + ( n.g - 0.5 ) * 0.5 ) * ramp( 0.0, 0.12, k ) * fade * fade; c *= ( 0.7 + n.b * 0.6 ) * ( uHor * 2.6 + uMoonGlow * 0.55 ); }
+  else if ( t == 2 ) { a = ramp( 1.0, 0.25, r + ( n.r - 0.5 ) * 0.9 + ( n.g - 0.5 ) * 0.5 ) * ramp( 1.0, 0.65, r ) * ramp( 0.0, 0.55, vI.w ) * ramp( 0.0, 0.12, k ) * fade * fade; c *= ( 0.7 + n.b * 0.6 ) * ( uHor * 2.6 + uMoonGlow * 0.55 ); }
   else if ( t == 3 ) { a = step( r + ( n.r - 0.5 ) * 1.3, 0.62 ) * ramp( 0.0, 0.06, k ) * ramp( 1.0, 0.6, k ); }
   else if ( t == 4 ) { float w = mix( 0.11, 0.03, k ); a = r < 0.92 ? exp( - sq( ( 0.92 - r ) / w ) * 3.0 ) : ramp( 1.0, 0.92, r ); a *= fade * fade * ramp( 0.32 + k * 0.3, 0.62 + k * 0.2, n.r * 0.65 + n.g * 0.35 ) * 1.5; } // breaks up as it widens
   else if ( t == 5 ) { vec2 q = abs( vP ); float s = max( 0.0, 1.0 - q.y * ( 11.0 + 26.0 * q.x ) ) * sq( 1.0 - q.x ) * 1.5 + max( 0.0, 1.0 - q.x * ( 14.0 + 40.0 * q.y ) ) * sq( max( 0.0, 1.0 - q.y * 2.3 ) ); a = ( s * ( 0.5 + s ) + exp( - r * r * 60.0 ) * 0.9 ) * fade * sqrt( fade ); }
