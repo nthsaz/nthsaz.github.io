@@ -1,10 +1,11 @@
-import { ACESFilmicToneMapping, Frustum, type InstancedBufferGeometry, Matrix4, Mesh, type Object3D, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { ACESFilmicToneMapping, BasicShadowMap, Frustum, type InstancedBufferGeometry, Matrix4, Mesh, type Object3D, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three';
 import type { ArmorId, GameEvent, GameState, ShieldId, WeaponId } from '../shared/types';
 import { PLAYER_START } from '../shared/world';
 import { Crowd } from './actors/crowd';
 import { Kits } from './actors/kits';
 import type { CameraRig, CreateRenderer, Quality, Renderer } from './api';
 import { FollowCamera } from './camera';
+import { comparesDepths } from './core/depths';
 import { type Globals, createGlobals } from './core/materials';
 import { clamp, damp } from './core/math';
 import { Post } from './core/post';
@@ -31,7 +32,7 @@ class Stage implements Renderer {
 
   constructor(canvas: HTMLCanvasElement, q: Quality) {
     this.gl = new WebGLRenderer({ canvas, antialias: q === 'baixa', alpha: false, stencil: false, powerPreference: 'high-performance' });
-    this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.info.autoReset = false; this.gl.toneMapping = ACESFilmicToneMapping; this.gl.setClearColor(0x0c161d, 1);
+    this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = comparesDepths(this.gl.getContext() as WebGL2RenderingContext) ? PCFShadowMap : BasicShadowMap; this.gl.info.autoReset = false; this.gl.toneMapping = ACESFilmicToneMapping; this.gl.setClearColor(0x0c161d, 1);
     this.s = this.make(q); this.resize(canvas.clientWidth || 960, canvas.clientHeight || 540);
   }
   private make(q: Quality): Set3 {

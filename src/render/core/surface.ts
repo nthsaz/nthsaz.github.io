@@ -103,6 +103,18 @@ vec2 dfgFit( float r, float nv ) {
   vec4 k = r * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 ); float a = min( k.x * k.x, exp2( - 9.28 * nv ) ) * k.x + k.y;
   return clamp( vec2( - 1.04, 1.04 ) * a + k.zw, vec2( 0.05, 0.0 ), vec2( 1.0 ) );
 }
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+#ifdef SHADOWMAP_TYPE_PCF
+float moonAt( vec3 c ) { return textureLod( directionalShadowMap[ 0 ], c, 0.0 ); }
+#else
+/** For a chip that cannot compare depths (see depths.ts): the four points around come as numbers, are compared here and blended. */
+float moonAt( vec3 c ) {
+  vec2 s = directionalLightShadows[ 0 ].shadowMapSize, p = c.xy * s - 0.5, f = fract( p ); ivec2 i = ivec2( floor( p ) ), m = ivec2( s ) - 1, o = ivec2( 0 );
+  vec4 d = vec4( texelFetch( directionalShadowMap[ 0 ], clamp( i, o, m ), 0 ).r, texelFetch( directionalShadowMap[ 0 ], clamp( i + ivec2( 1, 0 ), o, m ), 0 ).r, texelFetch( directionalShadowMap[ 0 ], clamp( i + ivec2( 0, 1 ), o, m ), 0 ).r, texelFetch( directionalShadowMap[ 0 ], clamp( i + 1, o, m ), 0 ).r );
+  d = step( vec4( c.z ), d ); return mix( mix( d.x, d.y, f.x ), mix( d.z, d.w, f.x ), f.y );
+}
+#endif
+#endif
 /** How much of the moon reaches this point. */
 float moonlit() {
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -113,12 +125,12 @@ float moonlit() {
   // written out five times by three.js: Direct3D takes a comparison for a read that needs slopes, and wants none of those in a loop
   #pragma unroll_loop_start
   for ( int i = 0; i < 5; i ++ ) {
-    { float f = float( UNROLLED_LOOP_INDEX ), t = f * 2.39996323 + a; k += textureLod( directionalShadowMap[ 0 ], vec3( c.xy + vec2( cos( t ), sin( t ) ) * sqrt( ( f + 0.5 ) * 0.2 ) * w, c.z ), 0.0 ); }
+    { float f = float( UNROLLED_LOOP_INDEX ), t = f * 2.39996323 + a; k += moonAt( vec3( c.xy + vec2( cos( t ), sin( t ) ) * sqrt( ( f + 0.5 ) * 0.2 ) * w, c.z ) ); }
   }
   #pragma unroll_loop_end
   return k * 0.2;
   #else
-  return textureLod( directionalShadowMap[ 0 ], c, 0.0 );
+  return moonAt( c );
   #endif
   #else
   return 1.0;
