@@ -32,7 +32,7 @@ import { Fuse, afterFall, lighter } from './fuse';
 
 export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
 
-const AUTOSAVE = 20, /** ms the graphics card may take to get ready before the game goes on anyway */ PATIENCE = 90000;
+const AUTOSAVE = 20, /** ms the graphics card may take to get ready before the game goes on anyway */ PATIENCE = 90000, /** ms the picture takes to go dark, as in base.css */ DUSK = 350;
 const hasWebGL = () => {
   try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; }
 };
@@ -60,7 +60,7 @@ export class App implements Ctx {
   /** Another tab went on with the journey: this one stands still and says so, instead of saving an older day over it. */
   private stopped = false; private halt: Screen | null = null;
   private timers: { t: number; fn(): void }[] = [];
-  private last = 0; private clock = 0; /** the first title screen was reached */ private up = false; /** the graphics card is ready: until then nothing is drawn and the world waits */ private lit = false; private looping = false; private w = 1; private h = 1; private portrait = false; private dirty = 3;
+  private last = 0; private clock = 0; /** the first title screen was reached */ private up = false; /** the graphics card is ready: until then nothing is drawn and the world waits */ private lit = false; /** which attempt at lighting it counts */ private kindling = 0; private looping = false; private w = 1; private h = 1; private portrait = false; private dirty = 3;
   private saveT = 0; private told = new Set<string>(); private fatalEl: HTMLElement | null = null; private quality = ''; private grabT = 0;
   private litAt = 0; private losses = 0;
   private toastEl = h('div', 'toast', { role: 'status' }); private toastT = 0; private toastText = text(this.toastEl); private toastOn = toggle(this.toastEl, 'on');
@@ -153,17 +153,21 @@ export class App implements Ctx {
     this.fatal('O jogo não conseguiu montar a cidade', ['Algo falhou ao preparar a imagem. Fechar outras abas pesadas costuma ajudar.'], 'Tentar de novo', String((e as Error)?.message ?? e));
     return false;
   }
-  /** Lets the graphics card prepare without freezing the page, draws the first picture and only then goes on. */
-  private async kindle(then?: () => void) {
-    const r = this.renderer!, mine = () => r === this.renderer && !this.fatalEl; // not lost or replaced meanwhile
-    this.lit = false; this.fuse.arm();
+  /** Lets the graphics card prepare without freezing the page, draws the first picture and only then goes on. A picture already on screen goes dark before it changes. */
+  private async kindle(then?: () => void, change?: (r: Renderer) => void) {
+    const r = this.renderer!, turn = ++this.kindling, mine = () => turn === this.kindling && r === this.renderer && !this.fatalEl; // not lost, replaced or asked again meanwhile
+    this.lit = false; this.fuse.arm(); this.surface.classList.toggle('dark', this.up);
+    if (change) {
+      await new Promise(go => setTimeout(go, DUSK)); if (!mine()) return;
+      try { change(r); } catch (e) { this.unbuilt(e); return; }
+    }
     let wait = 0;
     const late = new Promise<void>(go => { wait = window.setTimeout(go, PATIENCE); });
     try { await Promise.race([r.prepare(this.up ? undefined : this.bootStep), late]); } catch (e) { console.error(e); }
     clearTimeout(wait);
     if (then && mine()) try { r.render(this.game.state, this.camera.rig, 1, 0); await drawn(this.canvas.getContext('webgl2')); } catch (e) { this.unbuilt(e); }
     if (!mine()) return;
-    this.lit = true; this.dirty = 3; this.last = this.litAt = performance.now();
+    this.lit = true; this.dirty = 3; this.last = this.litAt = performance.now(); this.surface.classList.remove('dark');
     then?.();
   }
   private bootStep = (done: number, total: number) => { document.getElementById('boot')?.style.setProperty('--done', String(total ? done / total : 0)); };
@@ -212,9 +216,8 @@ export class App implements Ctx {
     this.fitTouch();
     this.audio.setVolume(v.volume); this.audio.setOutput(v.output);
     if (this.renderer) {
-      const other = v.quality !== this.quality;
-      if (other) { this.quality = v.quality; this.renderer.setQuality(v.quality); void this.kindle(); }
-      if (other || !v.autoQuality) { this.pace.reset(); this.renderer.setScale(1); }
+      if (v.quality !== this.quality) { this.quality = v.quality; this.pace.reset(); void this.kindle(undefined, r => { r.setQuality(this.settings.value.quality); r.setScale(1); }); }
+      else if (!v.autoQuality) { this.pace.reset(); this.renderer.setScale(1); }
       this.renderer.setReducedMotion(v.reducedMotion); this.dirty = 3;
     }
     if (this.menus) this.refreshGlyphs();

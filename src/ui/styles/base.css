@@ -20,7 +20,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 body { position: fixed; inset: 0; font: 400 1rem/1.4 var(--sans); -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 #surface, #ui, :where(#ui) > * { position: absolute; inset: 0; } /* :where keeps this easy to override */
 #surface { touch-action: none; }
-#surface canvas { display: block; width: 100%; height: 100%; }
+#surface canvas { display: block; width: 100%; height: 100%; transition: opacity .6s; }
+#surface.dark canvas { opacity: 0; transition-duration: .35s; } /* while it is made again */
 #ui { pointer-events: none; contain: strict; }
 button, input { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; }
