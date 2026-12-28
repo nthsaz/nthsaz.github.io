@@ -102,7 +102,6 @@ jobs:
 
   publicar:
     needs: [computador, celular]
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -115,5 +114,5 @@ jobs:
       - run: |
           version="v$(node -p "require('./package.json').version")"
           gh release view "$version" >/dev/null 2>&1 ||
-            gh release create "$version" --draft --prerelease --target "$GITHUB_SHA" --title "O Último Dobre $version" --notes-file docs/BAIXAR.md
-          gh release upload "$version" release/* --clobber
+            gh release create "$version" --prerelease --target "$GITHUB_SHA" --title "O Último Dobre $version" --notes-file docs/BAIXAR.md
+          gh release upload "$version" release/ultimo-dobre-* --clobber # the test pictures stay with the run
