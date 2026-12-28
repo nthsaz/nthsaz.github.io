@@ -241,6 +241,15 @@ describe('Input', () => {
     for (const [axes, flag] of [[[0, 0, 1, 0, 0, -1, 0, 0], 'parry'], [[0, 0, -1, 0, 0, 1, 0, 0], 'heavy'], [[0, 0, -1, 0, 0, -1, 1, 0], 'swapWeapon']] as const) { p.axes = axes; expect(flags(frame()), flag).toEqual([flag]); p.axes = [0, 0, -1, 0, 0, -1, 0, 0]; frame(); }
     set(p, 10, 1); expect(flags(frame())).toEqual(['lock']); set(p, 10, 0); frame(); set(p, 7, 1); frame(); expect(hooks.onAction).toHaveBeenLastCalledWith('pause');
   });
+  test('controle Bluetooth, com os dois analógicos antes dos gatilhos: tudo no lugar, e o teclado pode assumir', () => {
+    const still = [0, 0, 0, 0, -1, -1, 0, 0], p: any = { ...pad(), mapping: '', axes: still }; p.buttons.length = 15; pads[0] = p;
+    set(p, 7, 1); expect(flags(frame())).toEqual(['light']); set(p, 7, 0); frame(); expect(input.device).toBe('pad');
+    input.look.x = input.look.y = 0; for (let i = 0; i < 200; i++) frame(); expect(input.look).toEqual({ x: 0, y: 0 });
+    key('KeyW'); frame(); expect(input.device).toBe('keys'); key('KeyW', true);
+    p.axes = [0, 0, 1, 0, -1, -1, 0, 0]; frame(); expect(input.look.x).toBeGreaterThan(0); expect(input.device).toBe('pad'); p.axes = still; frame();
+    for (const [axes, flag] of [[[0, 0, 0, 0, 1, -1, 0, 0], 'heavy'], [[0, 0, 0, 0, -1, 1, 0, 0], 'parry'], [[0, 0, 0, 0, -1, -1, 1, 0], 'swapWeapon']] as const) { p.axes = axes; expect(flags(frame()), flag).toEqual([flag]); p.axes = still; frame(); }
+    set(p, 14, 1); expect(flags(frame())).toEqual(['lock']); set(p, 14, 0); frame(); set(p, 11, 1); frame(); expect(hooks.onAction).toHaveBeenLastCalledWith('pause');
+  });
   test('o gatilho que diz 0 até ser tocado pela primeira vez não dispara sozinho', () => {
     const p: any = { ...pad(), mapping: '', axes: [0, 0, 0, 0, 0, 0, 0, 0] }; p.buttons.length = 13; pads[0] = p;
     set(p, 0, 1); expect(flags(frame())).toEqual(['interact']); set(p, 0, 0); for (let i = 0; i < 30; i++) expect(flags(frame())).toEqual([]);

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { levelCost, maxHpFor, upgradeCost, WEAPONS } from '../src/shared/content';
+import { ARMORS, levelCost, maxHpFor, upgradeCost, WEAPONS } from '../src/shared/content';
 import type { Command, WeaponId } from '../src/shared/types';
 import { BELLS, GATES, LEVERS, PICKUPS, SPAWNS } from '../src/shared/world';
+import { die, respawn, rest } from '../src/sim/flow';
 import { createGame } from '../src/sim/index';
 import { wrap } from '../src/sim/math';
 import { DT } from '../src/sim/tuning';
@@ -219,6 +220,14 @@ describe('equipment', () => {
     until(r, () => a.action.kind === 'stagger');
     expect(cmd(r, { type: 'equipWeapon', slot: 0, id: 'lanca' })).toBe(true); expect(a.weapon).toBe('espada');
     until(r, free); expect(a.weapon).toBe('lanca');
+  });
+  test('a change made just before falling or sitting down is not lost', () => {
+    for (const end of ['falling', 'sitting down']) {
+      const r = owner(), a = r.sim.state.player;
+      tap(r, { light: true }); cmd(r, { type: 'equipWeapon', slot: 0, id: 'lamina' }); cmd(r, { type: 'equipArmor', id: 'cavaleiro' }); expect(a.weapon).toBe('espada');
+      if (end === 'falling') { die(r.sim); run(r, 1); respawn(r.sim); } else rest(r.sim, BELLS[0]);
+      expect(a, end).toMatchObject({ weapon: 'lamina', armor: 'cavaleiro' }); expect(a.maxPoise, end).toBe(ARMORS.cavaleiro.poise);
+    }
   });
   test('the next blow of a chain already comes from the new weapon, from its first move', () => {
     const r = owner(), a = r.sim.state.player;

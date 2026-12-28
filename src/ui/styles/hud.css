@@ -41,6 +41,7 @@
 /* ---- boss ---- */
 .boss { left: 50%; bottom: calc(var(--sb) + var(--edge) + .4rem); width: min(660px, 50vw); transform: translateX(-50%); opacity: 0; transition: opacity .8s; }
 .boss.on { opacity: 1; }
+.boss::before { content: ""; position: absolute; z-index: -1; inset: -1rem 4% -1.4rem; background: radial-gradient(closest-side, rgb(5 8 9 / .62), rgb(5 8 9 / .4) 55%, transparent); }
 .boss-name { display: grid; justify-items: center; font-size: 1.12rem; margin-bottom: .1rem; }
 .boss-name svg { fill: var(--moon); stroke: rgb(5 8 9 / .85); stroke-width: 9; paint-order: stroke; stroke-linejoin: round; }
 .bar-boss { border-left: 3px solid var(--bronze); border-right: 3px solid var(--bronze); }

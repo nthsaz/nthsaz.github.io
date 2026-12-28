@@ -8,7 +8,7 @@ import { Journey } from '../src/ui/journey';
 import { Beat, FixedLoop } from '../src/ui/loop';
 import { backStep, deviceOf, inPhoneApp, wantsWorker } from '../src/ui/native';
 import { firstQuality, readSettings, secondChance } from '../src/ui/settings';
-import { Fuse, lighter } from '../src/ui/fuse';
+import { Fuse, afterFall, lighter } from '../src/ui/fuse';
 import { keepForGood, openStore } from '../src/ui/storage';
 
 describe('laço de 60 Hz', () => {
@@ -154,18 +154,35 @@ test('pede ao navegador para guardar a jornada, menos onde isso vira pergunta', 
 });
 
 describe('a page the system closed', () => {
-  const disk = new Map<string, string>(), visit = () => new Fuse(openStore(() => ({ getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => { disk.set(k, v); }, removeItem: (k: string) => { disk.delete(k); } }) as unknown as Storage));
+  const disk = new Map<string, string>(), visit = (locks?: LockManager) => new Fuse(openStore(() => ({ getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => { disk.set(k, v); }, removeItem: (k: string) => { disk.delete(k); } }) as unknown as Storage), locks);
   test('is noticed the next time, once', () => {
-    disk.clear(); const a = visit(); expect(a.blown).toBe(false); a.arm(); a.burn(20); // and here the page dies
-    expect(visit().blown).toBe(true); expect(visit().blown).toBe(false);
+    disk.clear(); const a = visit(); expect(a.blown).toBe(0); a.arm(); a.burn(20); // and here the page dies
+    expect(visit().blown).toBe(1); expect(visit().blown).toBe(0);
   });
   test('is not mistaken for somebody leaving, nor for one closed after the picture had proved itself', () => {
-    disk.clear(); const a = visit(); a.arm(); a.rest(); expect(visit().blown).toBe(false);
-    const b = visit(); b.arm(); b.burn(59); expect(disk.size).toBe(1); b.burn(2); expect(disk.size).toBe(0); expect(visit().blown).toBe(false);
+    disk.clear(); const a = visit(); a.arm(); a.rest(); expect(visit().blown).toBe(0);
+    const b = visit(); b.arm(); b.burn(59); expect(disk.size).toBe(1); b.burn(2); expect(disk.size).toBe(0); expect(visit().blown).toBe(0);
+  });
+  test('is counted while it goes on, and forgotten once the picture has proved itself', () => {
+    disk.clear(); for (let i = 0; i < 3; i++) { const a = visit(); expect(a.blown).toBe(i); a.arm(); }
+    const b = visit(); expect(b.blown).toBe(3); b.arm(); b.burn(61); b.arm(); expect(visit().blown).toBe(1);
+  });
+  test('is not mistaken for another page of the game that is open and well', async () => {
+    const held: { name: string }[] = [], locks = { query: async () => ({ held: [...held] }), request: (name: string) => { held.push({ name }); return new Promise(() => {}); } } as unknown as LockManager;
+    disk.clear(); const a = visit(locks); expect(await a.company()).toBe(false); a.arm(); a.arm(); expect(held.length).toBe(1);
+    const b = visit(locks); expect(b.blown).toBe(1); expect(await b.company()).toBe(true); b.arm(); // the first page is alive: nothing fell
+    held.length = 0; expect(visit(locks).blown).toBe(1); // both died: only the last visit counts
+    const c = visit(); expect(await c.company()).toBe(false); // a browser that cannot tell
+    const d = visit({ query: async () => { throw new Error('SecurityError'); }, request: () => { throw new Error('SecurityError'); } } as unknown as LockManager); expect(await d.company()).toBe(false); d.arm();
   });
   test('comes back one level lighter, unless the player chose the level or there is none', () => {
     const s = readSettings(null), at = (quality: 'baixa' | 'media' | 'alta', autoQuality = true) => ({ ...s, quality, autoQuality });
     expect(lighter(at('alta'), 5)).toEqual({ quality: 'media', judged: 5 }); expect(lighter(at('media'), 5)).toEqual({ quality: 'baixa', judged: 5 });
     expect(lighter(at('alta'), 5, 'baixa')).toEqual({ quality: 'baixa', judged: 5 }); expect(lighter(at('baixa'), 5)).toBe(null); expect(lighter(at('alta', false), 5)).toBe(null);
+  });
+  test('gives up the level the player chose when nothing else opens the game', () => {
+    const s = readSettings(null), at = (quality: 'baixa' | 'media' | 'alta', autoQuality = false) => ({ ...s, quality, autoQuality });
+    expect(afterFall(at('alta'), 0, 5)).toBe(null); expect(afterFall(at('alta'), 1, 5)).toBe(null); expect(afterFall(at('alta', true), 1, 5)).toEqual({ quality: 'media', judged: 5 });
+    expect(afterFall(at('alta'), 2, 5)).toEqual({ quality: 'media', judged: 5, autoQuality: true }); expect(afterFall(at('baixa'), 9, 5)).toBe(null);
   });
 });

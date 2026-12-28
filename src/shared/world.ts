@@ -80,6 +80,7 @@ function buildProps(): Prop[] {
   for (let z = -156; z >= -162; z -= 3) for (const x of [-4.8, 4.8]) if (!keep.some(k => Math.hypot(k.x - x, k.z - z) < 2.4)) add('pew', x, z, .8);
   for (const s of [-1, 1]) for (const z of [-167.5, -180.5]) add('statue', s * 21, z, .9);
   for (const x of [-13, 13]) for (const z of [-219, -231, -243]) add('pillar', x, z, 1);
+  keep.push({ x: -11, z: -275 }); // behind whoever gets up from the bell, where the camera stands
   scatter('brokenPillar', 'terraco', 5, 1, 4); scatter('statue', 'terraco', 3, .9, 4); add('bellStand', 26, -298, 1.6, 1.2);
   for (const [x, z] of [[-16, -336], [16, -336], [-16, -366], [16, -366]]) add('brazier', x, z, .5);
   return out;

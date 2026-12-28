@@ -84,7 +84,7 @@ varying vec3 vViewPosition, vNormal, vWp; varying vec4 vTint, vSurf, vLayer; var
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 ${common}
-uniform vec4 uRim, uFlash, uDissolve, uSheen, uAge, uFocus; uniform vec3 uDissolveCol, uMoss, uFill; uniform float uGlow, uKey, uGhost;
+uniform vec4 uRim, uFlash, uDissolve, uSheen, uAge, uFocus, uSlab; uniform vec3 uDissolveCol, uMoss, uFill, uSlabOn; uniform float uGlow, uKey, uGhost;
 #ifdef K_BODY
 varying vec3 vBind;
 #endif
@@ -141,6 +141,9 @@ void main() {
     float keep = min( ramp( 0.4, 1.15, length( ca ) ), mix( 1.0, ramp( uFocus.w * 0.4, uFocus.w, length( ca - fa * clamp( s, 0.0, 1.0 ) ) ), ramp( 0.95, 0.82, s ) ) );
     keep = max( keep, step( vWp.y, uFocus.y - 1.05 ) );
     gone = keep < 0.999 && fract( vSurf.x * 15.9375 + 0.01 ) < 0.8 && keep < grain();
+    // the lens went through the wall behind the wanderer: that wall, and all there is up to the lens, is out of the way
+    vec4 sl = step( vec4( uSlab.x, vWp.x, uSlab.z, vWp.z ), vec4( vWp.x, uSlab.y, vWp.z, uSlab.w ) );
+    gone = gone || ( vWp.y > uSlabOn.z && max( uSlabOn.x * sl.x * sl.y, uSlabOn.y * sl.z * sl.w ) > grain() );
   }
   #ifdef K_SWAY
   alb *= 0.62 + mac.g * 0.8;

@@ -21,6 +21,8 @@ export interface Globals {
   uFill: IUniform<Color>;
   /** what the camera looks at, and how wide a view of it is kept clear of masonry */
   uFocus: IUniform<Vector4>;
+  /** what stands between a wall and a lens that went through it is not drawn: from and to along x, from and to along z; and how much of it is gone (x, z), above what height */
+  uSlab: IUniform<Vector4>; uSlabOn: IUniform<Vector3>;
   /** xz direction * strength, gust phase */
   uWind: IUniform<Vector4>;
   /** planar reflection: picture, world to picture, and (in use, height of the surface) */
@@ -33,7 +35,7 @@ export const createGlobals = (det: Texture | null): Globals => ({
   uZen: { value: new Color(0x1b3550) }, uHor: { value: new Color(0x5d8296) }, uGnd: { value: new Color(0x1c2a30) }, uWarm: { value: new Color(0x40250f) },
   uFog: { value: new Vector4(0.012, 0, 0.12, 0.96) }, uFogNear: { value: 0.1 }, uAmb: { value: 1 },
   uWind: { value: new Vector4(0.6, 0.35, 1, 0) },
-  uLow: { value: new Color(0x9fb8b4) }, uBand: { value: new Vector4(0.08, 0.4, 0.7, 0.3) }, uFill: { value: new Color(0.6, 0.6, 0.6) }, uFocus: { value: new Vector4(0, -99, 0, 0.7) },
+  uLow: { value: new Color(0x9fb8b4) }, uBand: { value: new Vector4(0.08, 0.4, 0.7, 0.3) }, uFill: { value: new Color(0.6, 0.6, 0.6) }, uFocus: { value: new Vector4(0, -99, 0, 0.7) }, uSlab: { value: new Vector4() }, uSlabOn: { value: new Vector3() },
   uFoot: { value: new Vector4(0, -99, 0, 0) }, uMirror: { value: null }, uMirrorMat: { value: new Matrix4() }, uMirrorAt: { value: new Vector2() },
 });
 

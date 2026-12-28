@@ -288,6 +288,8 @@ export class ActorView {
     // shadows follow what is shown
     const cast = this.shadow && d < 0.5; if (this.skin.cast) this.skin.cast.visible = cast && this.visible; for (const h of this.held) if (h.cast) h.cast.visible = cast && h.mesh.visible;
   }
+  /** Lets the viewer see through, evenly, on top of the fading at the edge of sight. */
+  thin(k: number): void { this.mat.u.uDissolve.value.w = this.matW.u.uDissolve.value.w = Math.max(this.fade, k); }
   /** Fully dissolved: can be recycled. */
   get dead(): boolean { return this.dieT >= 0 && this.gone >= 1; }
   setVisible(v: boolean): void { this.visible = v; this.skin.show(v && this.gone < 1); if (!v) { for (const h of this.held) { h.mesh.visible = false; if (h.cast) h.cast.visible = false; } if (this.string) this.string.mesh.visible = false; } }

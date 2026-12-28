@@ -4,6 +4,7 @@ import type { AreaId, Bell } from '../shared/world';
 import { setAction, teleport } from './actor';
 import { dismiss, leaveMark, newTape } from './echo';
 import { populate } from './foes';
+import { wear } from './gear';
 import { clearHazards } from './hazards';
 import { newHero } from './hero';
 import { turnTo, yawOf } from './math';
@@ -31,7 +32,7 @@ export function moveHero(sim: Sim, x: number, z: number, yaw: number): void {
   const a = sim.state.player;
   teleport(a, x, z, yaw);
   setAction(a, 'idle');
-  sim.hero = newHero(a);
+  sim.hero = newHero(a); wear(sim); // what was chosen in the middle of the last blow, too
   sim.tape = newTape(x, z);
 }
 
@@ -39,7 +40,7 @@ export function rest(sim: Sim, bell: Bell): void {
   const a = sim.state.player;
   sim.state.progress.lastBell = bell.id;
   renew(sim);
-  sim.hero = newHero(a);
+  sim.hero = newHero(a); wear(sim);
   a.speed = a.moveDir = 0;
   setAction(a, 'rest');
   setMode(sim, 'resting');

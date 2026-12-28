@@ -57,8 +57,9 @@ class Stage implements Renderer {
     const me = s.crowd.player; if (!me) return;
     const foe = st.lockId !== null ? s.crowd.views.get(st.lockId) ?? null : null;
     if (this.title) follow.title(this.time, me.pos.x, me.pos.z); else follow.update(st, rig, me, foe && foe.gone === 0 ? foe : null, dt);
+    me.thin(follow.veil);
     const c = follow.cam, a = s.world.air; s.world.update(st, this.time, dt, me.pos.x, me.pos.y, me.pos.z, c.position.x, c.position.z);
-    s.fx.update(st, s.crowd, this.time, dt, k, c.position.x, c.position.z); s.sky.params.copy(a.now.sky); s.sky.bank.copy(a.now.bank); s.G.uFocus.value.set(follow.focus.x, follow.focus.y, follow.focus.z, 0.75);
+    s.fx.update(st, s.crowd, this.time, dt, k, c.position.x, c.position.z); s.sky.params.copy(a.now.sky); s.sky.bank.copy(a.now.bank); s.G.uFocus.value.set(follow.focus.x, follow.focus.y, follow.focus.z, 0.75); s.G.uSlab.value.copy(follow.slab); s.G.uSlabOn.value.copy(follow.slabOn);
     this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     // the image itself reacts: colour drains with life, a blow whitens and smears for an instant
     const hp = p.hp / Math.max(1, p.maxHp), dead = p.action.kind === 'dead'; this.grey = damp(this.grey, dead ? 0.75 : hp < 0.3 ? 0.32 * (1 - hp / 0.3) : 0, dead ? 1.4 : 3, dt); this.white = Math.max(0, this.white - dt * 0.7); this.smear = Math.max(0, this.smear - dt * 9); this.hurt = damp(this.hurt, hp < 0.3 && !dead ? 0.35 : 0, 3, dt);

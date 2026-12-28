@@ -28,7 +28,7 @@ import { backStep, inPhoneApp, wantsWorker } from './native';
 import { Pace } from './pace';
 import { type Settings, SettingsStore } from './settings';
 import { keepForGood, openStore } from './storage';
-import { Fuse, lighter } from './fuse';
+import { Fuse, afterFall, lighter } from './fuse';
 
 export interface Parts { createGame(save?: string, seed?: number): Game; createRenderer: CreateRenderer }
 
@@ -64,6 +64,8 @@ export class App implements Ctx {
   private saveT = 0; private told = new Set<string>(); private fatalEl: HTMLElement | null = null; private quality = ''; private grabT = 0;
   private litAt = 0; private losses = 0;
   private toastEl = h('div', 'toast', { role: 'status' }); private toastT = 0; private toastText = text(this.toastEl); private toastOn = toggle(this.toastEl, 'on');
+  /** The level the player had chosen could not open the game. */
+  private overruled = false; private weighed = false;
   private grabOn: Cell<boolean>; private playing = toggle(this.root, 'playing');
   /** What the stick and the buttons cover on a screen lying down: see `Thumbs`. */
   private thumbs: Thumbs = { top: 0, left: 0, right: 0 };
@@ -74,8 +76,7 @@ export class App implements Ctx {
   constructor(private parts: Parts) {
     const ui = document.getElementById('ui')!;
     this.settings = new SettingsStore(this.store);
-    const s = this.settings.value, less = this.fuse.blown ? lighter(s, Date.now()) : null, touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    if (less) this.settings.set(less);
+    const s = this.settings.value, touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     this.glyphs = new Glyphs(s);
     this.glyphs.device = touchFirst ? 'touch' : 'keys';
     this.root.dataset.device = this.glyphs.device;
@@ -110,7 +111,18 @@ export class App implements Ctx {
     const found = this.load();
     this.game = found.game;
     if (!this.looping) { this.looping = true; this.last = performance.now(); requestAnimationFrame(this.frame); }
-    if (this.buildRenderer()) void this.kindle(() => { this.toTitle(found); this.up = true; });
+    if (this.fuse.blown && !this.weighed) { this.weighed = true; void this.fuse.company().then(other => { if (!other) this.unburden(); this.light(found); }); } else this.light(found);
+  }
+  /** The last visits fell: comes back lighter. */
+  private unburden() {
+    const less = afterFall(this.settings.value, this.fuse.blown, Date.now());
+    if (less) { this.settings.set(less); this.overruled = !!less.autoQuality; }
+  }
+  private light(found: ReturnType<App['load']>) {
+    if (this.buildRenderer()) void this.kindle(() => {
+      this.toTitle(found); this.up = true;
+      if (this.overruled) { this.overruled = false; this.toast('A página fechou duas vezes ao acender a imagem. A qualidade voltou para o automático.', 8); }
+    });
   }
 
   // ---- the picture ----

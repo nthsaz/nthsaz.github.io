@@ -24,6 +24,8 @@ export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Require
   const canvas = h('canvas', 'preview', { width: 360, height: 360, 'aria-hidden': 'true' }), big = h('div', 'preview big-ico');
   const totals = h('div', 'totals');
   let slot: SlotId = 'w0', shown: Any | null = null;
+  /** By touch there is no way to look without choosing: the first tap shows how it compares, and this is what a second one puts on. */
+  let eyed: Any | null | undefined;
 
   const g = () => ctx.game.state.progress;
   const equipped = (s: SlotId): Any | null => { const e = g().equip; return s === 'w0' ? e.right[0] : s === 'w1' ? e.right[1] : s === 'shield' ? e.shield : s === 'armor' ? e.armor : e.charms[s === 'c0' ? 0 : 1]; };
@@ -71,7 +73,7 @@ export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Require
     listEl.setAttribute('aria-label', SLOTS.find(x => x[0] === s)![1]);
     listEl.replaceChildren(h('h3', '', null, SLOTS.find(x => x[0] === s)![1]), ...ids.map(id => {
       const on = id === now, elsewhere = id && !on && SLOTS.some(([o]) => o !== s && kindOf(o) === kindOf(s) && equipped(o) === id);
-      const b = button(id ? label(s, id) : 'Deixar vazio', () => pick(s, id), `it${on ? ' on' : ''}`, on ? 'Em uso' : elsewhere ? 'No outro espaço' : '');
+      const b = button(id ? label(s, id) : 'Deixar vazio', () => { if (ctx.glyphs.device === 'touch' && !on && eyed !== id) eye(s, id); else pick(s, id); }, `it${on ? ' on' : ''}`, on ? 'Em uso' : eyed === id ? 'Toque de novo para equipar' : elsewhere ? 'No outro espaço' : '');
       b.dataset.id = id ?? ''; if (on) b.setAttribute('aria-current', 'true');
       b.prepend(id ? icon(id as IconName) : h('span', 'ico'));
       b.addEventListener('focus', () => show(s, id));
@@ -80,16 +82,19 @@ export function equipmentScreen(ctx: Ctx, onClose: () => void): Screen & Require
     for (const b of slotsEl.querySelectorAll<HTMLElement>('.slot')) b.classList.toggle('open', b.dataset.slot === s);
   }
   const openSlot = () => slotsEl.querySelector<HTMLElement>(`[data-slot="${slot}"]`), inUse = () => listEl.querySelector<HTMLElement>('.it.on') ?? listEl.querySelector<HTMLElement>('.it');
+  const reach = (id: Any | null) => listEl.querySelector<HTMLElement>(`[data-id="${id ?? ''}"]`)?.focus({ preventScroll: true });
+  function eye(s: SlotId, id: Any | null) { eyed = id; list(s); reach(id); show(s, id); }
   function pick(s: SlotId, id: Any | null) {
+    eyed = undefined;
     const c = command(s, id);
     if (id === equipped(s) || !c || !ctx.command(c)) { slotsEl.querySelector<HTMLElement>(`[data-slot="${s}"]`)?.focus({ preventScroll: true }); return; }
-    draw(); list(s); listEl.querySelector<HTMLElement>(`[data-id="${id ?? ''}"]`)?.focus({ preventScroll: true }); show(s, id);
+    draw(); list(s); reach(id); show(s, id);
   }
   function draw() {
     slotsEl.replaceChildren(...SLOTS.map(([s, name]) => {
-      const id = equipped(s), b = button(id ? label(s, id) : 'Vazio', () => { list(s); inUse()?.focus({ preventScroll: true }); }, `slot${id ? '' : ' empty'}`);
+      const id = equipped(s), b = button(id ? label(s, id) : 'Vazio', () => { eyed = undefined; list(s); inUse()?.focus({ preventScroll: true }); }, `slot${id ? '' : ' empty'}`);
       b.dataset.slot = s; b.prepend(id ? icon(id as IconName) : h('span', 'ico')); b.querySelector('.mi-label')!.prepend(h('small', '', null, name));
-      b.addEventListener('focus', () => { list(s); show(s, id); });
+      b.addEventListener('focus', () => { eyed = undefined; list(s); show(s, id); });
       return b;
     }));
     const st = ctx.game.state, armor = ARMORS[g().equip.armor], shield = g().equip.shield ? SHIELDS[g().equip.shield!] : null, w = armor.weight + (shield?.weight ?? 0), cls = weightClass(w);
