@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const [dist, out, only] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 const wait = ms => new Promise(d => setTimeout(d, ms)), t0 = Date.now(), said = []; let current = '', finished = false;
 const say = (k, v) => { const l = `${((Date.now() - t0) / 1000).toFixed(1)}s [${current}] ${k} ${typeof v === 'string' ? v : JSON.stringify(v)}`; said.push(l); console.log(l.slice(0, 700)); };
-const VARIANTS = only ? only.split(',') : ['controle', 'q=alta', 'q=baixa'];
+const VARIANTS = only ? only.split(',') : ['longo', 'longo&copia'];
 
 function reporter() {
   const q = new URLSearchParams(location.search), tell = (k, v) => fetch('/tell', { method: 'POST', body: JSON.stringify([k, v]) }).catch(() => {}), T0 = performance.now(), P = WebGL2RenderingContext.prototype;
@@ -18,7 +18,7 @@ function reporter() {
   if (q.get('msaa') === '0') swap('renderbufferStorageMultisample', function (old, [t, , ...r]) { return old.call(this, t, 0, ...r); });
   if (q.get('invalidar') === '0') swap('invalidateFramebuffer', () => undefined);
   if (q.get('paralelo') === '0') swap('getExtension', function (old, [n]) { return /parallel/.test(n) ? null : old.call(this, n); });
-  try { localStorage.clear(); localStorage.setItem('ultimo-dobre:opcoes', JSON.stringify({ quality: q.get('q') ?? 'alta', autoQuality: false })); } catch { /* fine */ }
+  try { localStorage.clear(); if (!q.has('longo')) localStorage.setItem('ultimo-dobre:opcoes', JSON.stringify({ quality: q.get('q') ?? 'alta', autoQuality: false })); } catch { /* fine */ }
   const sleep = ms => new Promise(d => setTimeout(d, ms)), until = async (f, s) => { for (const end = Date.now() + s * 1000; Date.now() < end; await sleep(100)) { try { if (f()) return true; } catch { /* not yet */ } } return false; };
   /** Some seconds of images: how many were asked for, how many the graphics card finished, and how late. */
   const pace = (gl, secs) => new Promise(ok => {
@@ -49,6 +49,16 @@ function reporter() {
     const f = t => { gl.viewport(0, 0, c.width, c.height); gl.clearColor(.1, .2, .4, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1f(u, t / 700); gl.drawArrays(gl.TRIANGLES, 0, 3); requestAnimationFrame(f); }; requestAnimationFrame(f);
     await sleep(1500); await report(gl, '1'); tell('done', '');
   });
+  if (q.has('longo')) return void (async () => { // a real minute of play, as a player would have it; with `copia` the canvas is also turned into a picture file
+    addEventListener('webglcontextlost', () => { gone = +((performance.now() - T0) / 1000).toFixed(1); }, true); let gone = 0, images = 0; const count = () => { images++; requestAnimationFrame(count); }; requestAnimationFrame(count);
+    if (!await until(() => window.__game?.renderer && !document.querySelector('.boot'), 90)) return tell('done', 'never drawn'); const app = __game.app, gl = __game.renderer.gl.getContext(), secs = () => +((performance.now() - T0) / 1000).toFixed(1);
+    const state = () => { const s = app.game.state, n = images; images = 0; return { at: secs(), images: n, ticks: s.tick, mode: s.mode, x: +s.player.x.toFixed(1), z: +s.player.z.toFixed(1), act: s.player.action.kind, menu: app.menus.open, q: app.settings.value.quality, scale: app.pace.scale, lost: gl.isContextLost(), gone, fatal: app.fatalEl ? (document.querySelector('.fatal')?.innerText ?? '?').slice(0, 160) : null }; };
+    const copy = async n => { if (!q.has('copia')) return; await new Promise(ok => requestAnimationFrame(() => { const t = performance.now(); let l = -1; try { l = __game.renderer.gl.domElement.toDataURL('image/jpeg', .85).length; } catch (e) { l = String(e); } tell('copy ' + n, { length: l, took: Math.round(performance.now() - t), lost: gl.isContextLost(), at: secs() }); ok(); })); };
+    await tell('title', state()); await sleep(5000); await copy('title'); await sleep(3000); await tell('title later', state()); document.querySelector('.title button').click(); await until(() => app.scene === 'play' && app.lit, 60); await tell('play', state());
+    const key = (type, code, k) => window.dispatchEvent(new KeyboardEvent(type, { code, key: k, bubbles: true })), press = async (code, k, ms) => { key('keydown', code, k); await sleep(ms); key('keyup', code, k); };
+    for (let i = 0; i < 8; i++) { await press(['KeyW', 'KeyD', 'KeyW', 'KeyA'][i % 4], 'wdwa'[i % 4], 4200); await press('KeyJ', 'j', 80); await sleep(700); await press('Space', ' ', 80); await sleep(900); await press('KeyK', 'k', 90); await sleep(3900); await tell('play ' + i, state()); if (i === 1 || i === 3) await copy(i); if (q.has('copia') && i === 5) break; }
+    await photo(gl, 'fim'); tell('done', state());
+  })().catch(e => tell('REPORTER', String(e.stack ?? e).slice(0, 500)));
   (async () => {
     if (q.get('fila') === '0') swap('fenceSync', () => null);
     if (q.get('tela') === 'metade') Object.defineProperty(window, 'innerWidth', { get: () => 512 });
@@ -71,7 +81,7 @@ createServer((q, s) => {
 say('mac', sh('sw_vers').replace(/\s+/g, ' ') + sh('sysctl', '-n', 'machdep.cpu.brand_string', 'hw.memsize').replace(/\s+/g, ' ')); const crashes = join(homedir(), 'Library/Logs/DiagnosticReports'), seen = new Set(existsSync(crashes) ? readdirSync(crashes) : []);
 for (const v of VARIANTS) {
   current = v; finished = false; const from = Date.now(); sh('open', '-a', 'Safari', `http://localhost:8123/?${v}`);
-  while (Date.now() - from < 100000 && !finished) await wait(300); if (!finished) { say('NOT FINISHED', ''); sh('screencapture', '-x', file('parou.png')); }
+  while (Date.now() - from < 200000 && !finished) await wait(300); if (!finished) { say('NOT FINISHED', ''); sh('screencapture', '-x', file('parou.png')); }
   const log = sh('log', 'show', '--last', `${Math.ceil((Date.now() - from) / 1000) + 2}s`, '--style', 'compact', '--predicate', '(process CONTAINS "WebKit.GPU" OR process == "WindowServer" OR process == "kernel") AND (eventMessage CONTAINS[c] "GPU" OR eventMessage CONTAINS[c] "metal" OR eventMessage CONTAINS[c] "WebGL") AND (messageType == error OR messageType == fault)');
   writeFileSync(file('log.txt'), log); const kinds = new Map(); for (const l of log.split('\n').slice(1)) { const m = l.replace(/^\S+ \S+ \S+\s+/, '').replace(/0x[0-9a-f]+|\d+/g, '#').slice(0, 260); kinds.set(m, (kinds.get(m) ?? 0) + 1); }
   for (const [m, n] of [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 6)) say('log', `${n}x ${m}`);
